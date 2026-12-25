@@ -2,25 +2,23 @@ package raft
 
 import (
 	"encoding/binary"
-	"errors"
-)
 
-// ErrCorrupt means that some bytes do not decode to what they should be.
-var ErrCorrupt = errors.New("raft: corrupt encoding")
+	"github.com/Ken-Kanike/splitproof/internal/wire"
+)
 
 // AppendEntry appends the encoding of e to b.
 func AppendEntry(b []byte, e Entry) []byte {
 	b = binary.AppendUvarint(b, e.Term)
 	b = binary.AppendUvarint(b, e.Index)
 	b = append(b, byte(e.Type))
-	return appendBytes(b, e.Data)
+	return wire.AppendBytes(b, e.Data)
 }
 
 // DecodeEntry reads one entry from b and returns what follows it.
 func DecodeEntry(b []byte) (Entry, []byte, error) {
-	d := decoder{b: b}
-	e := d.entry()
-	return e, d.b, d.err
+	r := wire.NewReader(b)
+	e := readEntry(r)
+	return e, r.Rest(), r.Err()
 }
 
 const flagReject = 1
@@ -52,100 +50,46 @@ func AppendMessage(b []byte, m Message) []byte {
 // DecodeMessage reads one message from b and returns what follows it. It is
 // safe to call on untrusted bytes.
 func DecodeMessage(b []byte) (Message, []byte, error) {
-	d := decoder{b: b}
+	r := wire.NewReader(b)
 	var m Message
-	m.Type = MessageType(d.byte())
-	flags := d.byte()
+	m.Type = MessageType(r.Byte())
+	flags := r.Byte()
 	if m.Type == 0 || m.Type > maxMessageType || flags&^flagReject != 0 {
-		d.fail()
+		r.Fail()
 	}
 	m.Reject = flags&flagReject != 0
-	m.From = NodeID(d.uvarint())
-	m.To = NodeID(d.uvarint())
-	m.Term = d.uvarint()
-	m.Index = d.uvarint()
-	m.LogTerm = d.uvarint()
-	m.Commit = d.uvarint()
-	m.ConflictIndex = d.uvarint()
-	m.ConflictTerm = d.uvarint()
-	m.ReadRound = d.uvarint()
-	n := d.uvarint()
-	// An entry takes at least four bytes, so a larger count is a lie. Checking
-	// it first stops a tiny message from asking for a huge allocation.
-	if n > uint64(len(d.b))/4 {
-		d.fail()
-	}
-	if d.err == nil && n > 0 {
+	m.From = NodeID(r.Uvarint())
+	m.To = NodeID(r.Uvarint())
+	m.Term = r.Uvarint()
+	m.Index = r.Uvarint()
+	m.LogTerm = r.Uvarint()
+	m.Commit = r.Uvarint()
+	m.ConflictIndex = r.Uvarint()
+	m.ConflictTerm = r.Uvarint()
+	m.ReadRound = r.Uvarint()
+	if n := r.Count(minEntrySize); n > 0 {
 		m.Entries = make([]Entry, 0, n)
 		for range n {
-			m.Entries = append(m.Entries, d.entry())
+			m.Entries = append(m.Entries, readEntry(r))
 		}
 	}
-	if d.err != nil {
-		return Message{}, nil, d.err
+	if err := r.Err(); err != nil {
+		return Message{}, nil, err
 	}
-	return m, d.b, nil
+	return m, r.Rest(), nil
 }
 
-func appendBytes(b, data []byte) []byte {
-	b = binary.AppendUvarint(b, uint64(len(data)))
-	return append(b, data...)
-}
+// minEntrySize is the encoded size of an entry with no data and small numbers.
+const minEntrySize = 4
 
-// decoder reads fields until one fails, then returns zero values. Callers
-// check err once at the end.
-type decoder struct {
-	b   []byte
-	err error
-}
-
-func (d *decoder) fail() {
-	d.err = ErrCorrupt
-	d.b = nil
-}
-
-func (d *decoder) byte() byte {
-	if len(d.b) == 0 {
-		d.fail()
-		return 0
-	}
-	v := d.b[0]
-	d.b = d.b[1:]
-	return v
-}
-
-func (d *decoder) uvarint() uint64 {
-	v, n := binary.Uvarint(d.b)
-	if n <= 0 {
-		d.fail()
-		return 0
-	}
-	d.b = d.b[n:]
-	return v
-}
-
-func (d *decoder) bytes() []byte {
-	n := d.uvarint()
-	if n > uint64(len(d.b)) {
-		d.fail()
-		return nil
-	}
-	if n == 0 {
-		return nil
-	}
-	v := append([]byte(nil), d.b[:n]...)
-	d.b = d.b[n:]
-	return v
-}
-
-func (d *decoder) entry() Entry {
+func readEntry(r *wire.Reader) Entry {
 	var e Entry
-	e.Term = d.uvarint()
-	e.Index = d.uvarint()
-	e.Type = EntryType(d.byte())
+	e.Term = r.Uvarint()
+	e.Index = r.Uvarint()
+	e.Type = EntryType(r.Byte())
 	if e.Type > EntryNoop {
-		d.fail()
+		r.Fail()
 	}
-	e.Data = d.bytes()
+	e.Data = r.Bytes()
 	return e
 }

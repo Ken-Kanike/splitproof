@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/Ken-Kanike/splitproof/internal/wire"
 )
 
 func sampleMessages() []Message {
@@ -46,7 +48,7 @@ func TestDecodeRejectsTruncatedMessages(t *testing.T) {
 	for _, m := range sampleMessages() {
 		b := AppendMessage(nil, m)
 		for n := range b {
-			if _, _, err := DecodeMessage(b[:n]); !errors.Is(err, ErrCorrupt) {
+			if _, _, err := DecodeMessage(b[:n]); !errors.Is(err, wire.ErrCorrupt) {
 				t.Errorf("%v cut to %d of %d bytes: err = %v", m.Type, n, len(b), err)
 			}
 		}
