@@ -143,6 +143,9 @@ func (c *Client) send(a *attempt) {
 	}
 	a.open++
 	c.ask(a, request{command: a.command}, func(r reply) {
+		if r.Err == nil {
+			c.w.rules.confirmed(c.w, c.id, r.Index, a.command)
+		}
 		switch {
 		case r.Err == nil && r.Result.Status == kv.OK:
 			a.op.Swapped = a.op.Kind == check.CAS

@@ -62,6 +62,7 @@ func (n *node) start() {
 	for i := range peers {
 		peers[i] = raft.NodeID(i + 1)
 	}
+	id := n.id
 	rep, err := replica.Open(replica.Config{
 		Raft: raft.Config{
 			ID:                   raft.NodeID(n.id),
@@ -80,7 +81,10 @@ func (n *node) start() {
 		KeepEntries:   n.w.cfg.KeepEntries,
 		SegmentBytes:  n.w.cfg.SegmentBytes,
 		Hooks: replica.Hooks{
-			Snapshot: func(raft.Snapshot) { n.w.Stats.Snapshots++ },
+			Appended:  func(es []raft.Entry) { n.w.rules.appended(n.w, id, es) },
+			Applied:   func(e raft.Entry) { n.w.rules.applied(n.w, id, e) },
+			Installed: func(s raft.Snapshot) { n.w.rules.installed(n.w, id, s) },
+			Snapshot:  func(s raft.Snapshot) { n.w.Stats.Snapshots++; n.w.rules.snapshot(n.w, id, s) },
 		},
 	})
 	if err != nil {
@@ -98,6 +102,7 @@ func (n *node) start() {
 	if rep.Recovery.TornBytes > 0 {
 		n.w.Stats.TornWrites++
 	}
+	n.w.rules.recovered(n.w, n.id, rep)
 	n.scheduleTick(n.rand.Between(0, n.tickEvery))
 }
 
@@ -210,6 +215,7 @@ func (n *node) observe() {
 	case s.Role == raft.Leader:
 		n.w.Stats.Elections++
 		n.w.record(Record{Kind: BecameLeader, Node: n.id, A: s.Term})
+		n.w.rules.leader(n.w, n.id, s.Term)
 		n.w.notice(tookOver, n.id)
 	case s.Role == raft.Candidate:
 		n.w.record(Record{Kind: BecameCandidate, Node: n.id, A: s.Term})
@@ -250,6 +256,7 @@ func (n *node) request(req request, done func(reply)) {
 		var err error
 		if req.read {
 			err = n.rep.Read(id, req.key)
+			done = n.w.rules.watchRead(n, done)
 		} else {
 			err = n.rep.Write(id, req.command)
 		}

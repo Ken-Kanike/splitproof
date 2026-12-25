@@ -41,6 +41,35 @@ func describe(m raft.Message) string {
 	return s
 }
 
+func describeEntry(e raft.Entry) string {
+	if e.Type == raft.EntryNoop {
+		return "no-op"
+	}
+	c, err := kv.DecodeCommand(e.Data)
+	if err != nil {
+		return "unreadable"
+	}
+	return describeCommand(c)
+}
+
+func describeCommand(c kv.Command) string {
+	var s string
+	switch c.Op {
+	case kv.OpPut:
+		s = fmt.Sprintf("put %s=%s", c.Key, c.Value)
+	case kv.OpDelete:
+		s = "delete " + c.Key
+	case kv.OpCompareAndSwap:
+		s = fmt.Sprintf("cas %s: %s -> %s", c.Key, describeValue(c.Expect), c.Value)
+	case kv.OpOpenSession:
+		return "open session"
+	}
+	if c.Session != 0 {
+		s += fmt.Sprintf(" [session %d, write %d]", c.Session, c.Seq)
+	}
+	return s
+}
+
 func describeOp(op check.Op) string {
 	switch op.Kind {
 	case check.Put:

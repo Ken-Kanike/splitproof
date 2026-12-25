@@ -83,6 +83,7 @@ type World struct {
 
 	netRand, clientRand *Rand
 
+	rules     *rules
 	violation *Violation
 
 	hash    hasher
@@ -107,6 +108,9 @@ type Stats struct {
 	Elections, Crashes, TornWrites      int
 	Partitions, Snapshots, DiskFailures int
 	Operations, Unknown                 int
+	// SlowestRecovery is the longest time it took after the last fault until
+	// every client had succeeded again.
+	SlowestRecovery Time
 }
 
 // Add sums two sets of counts.
@@ -122,6 +126,7 @@ func (s *Stats) Add(o Stats) {
 	s.DiskFailures += o.DiskFailures
 	s.Operations += o.Operations
 	s.Unknown += o.Unknown
+	s.SlowestRecovery = max(s.SlowestRecovery, o.SlowestRecovery)
 }
 
 // Violation is a broken promise.
@@ -142,6 +147,7 @@ func New(cfg Config) *World {
 		flights:    map[uint64]*Flight{},
 		netRand:    root.Fork(),
 		clientRand: root.Fork(),
+		rules:      newRules(cfg.Nodes),
 		hash:       newHash,
 	}
 	w.cut = make([][]bool, cfg.Nodes)

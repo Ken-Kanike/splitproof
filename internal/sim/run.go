@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 
@@ -18,10 +19,15 @@ type Result struct {
 	Seed      uint64
 	Hash      uint64
 	Violation *Violation
-	Stats     Stats
-	Records   []Record
+	// Inconclusive is set when the linearizability search ran out of steps.
+	// That is not a failure, but it is not a pass either.
+	Inconclusive bool
+	Stats        Stats
+	Records      []Record
 	// Settings describes what the seed chose.
 	Settings string
+	// Explanation shows the operations that contradict each other.
+	Explanation string
 }
 
 // recoveryLimit is how long the cluster may take to work normally again after
@@ -29,15 +35,27 @@ type Result struct {
 // The rest leaves room for a few split votes and for clients to notice.
 const recoveryLimit = 10 * Second
 
-// Run plays one seed: a while of trouble, then a while of calm in which every
-// client has to succeed again.
+// Run plays one seed: a while of trouble, then a while of calm in which the
+// cluster has to recover, then a check of everything the clients saw.
 func Run(seed uint64, opts Options) Result {
 	s := newScenario(seed)
 	s.config.KeepRecords = opts.KeepRecords
 	w := New(s.config)
 	w.run(s)
 
-	return Result{Seed: seed, Hash: w.Hash(), Violation: w.violation, Stats: w.Stats, Records: w.records, Settings: s.String()}
+	res := Result{Seed: seed, Hash: w.Hash(), Stats: w.Stats, Records: w.records, Settings: s.String()}
+	if w.violation == nil {
+		verdict := check.Check(w.history, 0)
+		switch verdict.Verdict {
+		case check.Violation:
+			w.violate("linearizability", "no order of the operations on key %q explains what the clients saw", verdict.Key)
+			res.Explanation = verdict.Explain()
+		case check.Inconclusive:
+			res.Inconclusive = true
+		}
+	}
+	res.Violation = w.violation
+	return res
 }
 
 func (w *World) run(s scenario) {
@@ -59,9 +77,18 @@ func (w *World) run(s scenario) {
 		w.violate("recovery", "%v after the last fault, some client still cannot finish an operation", recoveryLimit)
 		return
 	}
+	w.Stats.SlowestRecovery = w.now - calm
 
 	load.stop()
-	w.waitFor(recoveryLimit, load.idle)
+	done = w.waitFor(recoveryLimit, func() bool { return load.idle() && w.converged() })
+	if w.violation != nil {
+		return
+	}
+	if !done {
+		w.violate("recovery", "%v after the last operation, the servers still have not caught up with each other", recoveryLimit)
+		return
+	}
+	w.compareStates()
 }
 
 // waitFor runs until the condition holds, or for at most limit.
@@ -75,6 +102,28 @@ func (w *World) waitFor(limit Time, ok func() bool) bool {
 		}
 	}
 	return false
+}
+
+// converged reports whether every server has applied the whole history.
+func (w *World) converged() bool {
+	for _, n := range w.nodes {
+		if !n.up || n.rep.Status().Applied != uint64(len(w.rules.committed)) {
+			return false
+		}
+	}
+	return true
+}
+
+// compareStates checks that every server ended with the state that the
+// committed history leads to.
+func (w *World) compareStates() {
+	want := w.rules.replay().Snapshot()
+	for _, n := range w.nodes {
+		if !bytes.Equal(n.rep.Machine().Snapshot(), want) {
+			w.violate("same state everywhere", "server %d ended with a state that does not match the committed history", n.id)
+			return
+		}
+	}
 }
 
 // workload is a set of clients that keep a few keys busy.

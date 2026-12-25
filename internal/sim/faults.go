@@ -130,14 +130,20 @@ func (x *saboteur) next() {
 type moment uint8
 
 const (
-	voted    moment = iota // a server has just promised its vote
-	tookOver               // a server has just become leader
+	voted     moment = iota // a server has just promised its vote
+	tookOver                // a server has just become leader
+	committed               // an entry has just been committed
+	inherited               // the same, by a leader that did not write the entry
 )
 
 // ambush may crash or isolate a server right after a delicate moment. Random
 // crashes hit such moments far too rarely.
 func (x *saboteur) ambush(m moment, id int) {
-	if x.stopped || !x.rand.Chance(x.s.ambush) {
+	chance := x.s.ambush
+	if m == committed {
+		chance /= 20 // there are many commits
+	}
+	if x.stopped || !x.rand.Chance(chance) {
 		return
 	}
 	// Sometimes strike before the server's messages get out, sometimes while
