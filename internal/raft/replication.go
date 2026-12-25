@@ -98,7 +98,8 @@ func (r *Raft) handleAppend(m Message) {
 		return
 	}
 	if !r.log.matches(m.Index, m.LogTerm) {
-		r.send(Message{Type: MsgAppResp, To: m.From, Index: m.Index, Reject: true})
+		index, term := r.log.conflict(m.Index)
+		r.send(Message{Type: MsgAppResp, To: m.From, Index: m.Index, Reject: true, ConflictIndex: index, ConflictTerm: term})
 		return
 	}
 	last := r.log.merge(m.Index, m.Entries)
@@ -128,7 +129,9 @@ func (r *Raft) handleAppendResponse(m Message) {
 			p.probe(p.match + 1)
 		}
 	case m.Index == p.next-1:
-		p.probe(max(p.match+1, m.Index))
+		// The hint is always at or before the rejected position. Clamping it
+		// anyway guarantees that every rejection moves the probe backwards.
+		p.probe(max(p.match+1, min(r.log.resumeAfter(m.ConflictIndex, m.ConflictTerm), m.Index)))
 	}
 }
 

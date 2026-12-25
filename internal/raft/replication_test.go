@@ -254,3 +254,74 @@ func TestDriverCannotInterruptAReady(t *testing.T) {
 	mustPanic(t, "Tick between Ready and Advance", func() { r.Tick() })
 	mustPanic(t, "Propose between Ready and Advance", func() { _, _, _ = r.Propose(nil) })
 }
+
+func TestConflictHints(t *testing.T) {
+	follower := logOf(1, 1, 2, 2, 2, 3)
+	for _, tc := range []struct {
+		index       uint64
+		first, term uint64
+	}{
+		{9, 7, 0}, // too short
+		{6, 6, 3}, // a term with one entry
+		{5, 3, 2}, // the start of a longer term
+		{2, 1, 1}, // the start of the log
+	} {
+		if first, term := follower.conflict(tc.index); first != tc.first || term != tc.term {
+			t.Errorf("conflict(%d) = %d, %d; want %d, %d", tc.index, first, term, tc.first, tc.term)
+		}
+	}
+	leader := logOf(1, 1, 1, 3, 3, 5)
+	for _, tc := range []struct{ first, term, want uint64 }{
+		{4, 0, 4}, // the follower is short: start where it ends
+		{2, 3, 6}, // shared term: resume after the leader's last entry of it
+		{3, 2, 3}, // a term the leader never saw: skip all of it
+		{1, 1, 4},
+	} {
+		if got := leader.resumeAfter(tc.first, tc.term); got != tc.want {
+			t.Errorf("resumeAfter(%d, %d) = %d, want %d", tc.first, tc.term, got, tc.want)
+		}
+	}
+}
+
+// TestBacktrackingTakesOneProbePerTerm makes a follower with a long wrong tail
+// and counts how many rejections it takes to repair it.
+func TestBacktrackingTakesOneProbePerTerm(t *testing.T) {
+	leaderTerms, followerTerms := []uint64{1}, []uint64{1}
+	for range 500 {
+		leaderTerms = append(leaderTerms, 9)
+	}
+	for term := uint64(2); term <= 5; term++ {
+		for range 100 {
+			followerTerms = append(followerTerms, term)
+		}
+	}
+	c := newCluster(t, 3)
+	for _, id := range c.ids {
+		cfg := testConfig(id, c.ids...)
+		cfg.HardState.Term = 9
+		cfg.Entries = entriesOf(leaderTerms...)
+		if id == 2 {
+			cfg.Entries = entriesOf(followerTerms...)
+		}
+		r, err := New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.nodes[id] = r
+	}
+	rejections := 0
+	c.filter = func(m Message) bool {
+		if m.Type == MsgAppResp && m.Reject {
+			rejections++
+		}
+		return true
+	}
+	c.elect(1)
+	if got, want := c.nodes[2].log.lastIndex(), c.nodes[1].log.lastIndex(); got != want {
+		t.Fatalf("follower ends at %d, leader at %d", got, want)
+	}
+	// Four wrong terms, plus one probe that finds the log too short.
+	if rejections > 5 {
+		t.Fatalf("repair took %d rejections for a tail with 4 wrong terms", rejections)
+	}
+}

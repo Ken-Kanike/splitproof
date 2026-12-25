@@ -1,6 +1,9 @@
 package raft
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 // raftLog is the in-memory copy of a node's log.
 //
@@ -106,6 +109,38 @@ func (l *raftLog) merge(prev uint64, entries []Entry) uint64 {
 		}
 	}
 	return prev + uint64(len(entries))
+}
+
+// conflict describes why an append after index does not fit, so that the
+// leader can skip a whole term at a time instead of one entry per round trip.
+//
+// If the log is too short it returns the first missing index and term zero.
+// Otherwise it returns the term of the entry in the way and the first index
+// that has that term.
+func (l *raftLog) conflict(index uint64) (first, term uint64) {
+	if index > l.lastIndex() {
+		return l.lastIndex() + 1, 0
+	}
+	term, _ = l.term(index)
+	first = index
+	for first > l.offset+1 && l.entries[first-l.offset-2].Term == term {
+		first--
+	}
+	return first, term
+}
+
+// resumeAfter picks the next index to try after a follower reported a
+// conflict. If the leader has entries of the conflicting term too, the logs may
+// agree up to the last of them. If not, that whole term is wrong.
+func (l *raftLog) resumeAfter(first, term uint64) uint64 {
+	if term != 0 {
+		// Terms never decrease along a log, so binary search works.
+		n := sort.Search(len(l.entries), func(i int) bool { return l.entries[i].Term > term })
+		if n > 0 && l.entries[n-1].Term == term {
+			return l.entries[n-1].Index + 1
+		}
+	}
+	return first
 }
 
 func (l *raftLog) commitTo(index uint64) {
