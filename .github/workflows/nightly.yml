@@ -1,0 +1,43 @@
+name: nightly sweep
+
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run
+        default: "15"
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run seeds that no earlier night has run
+        env:
+          MINUTES: ${{ inputs.minutes || '15' }}
+          NIGHT: ${{ github.run_number }}
+        run: |
+          go build -o splitsim ./cmd/splitsim
+          end=$(( $(date +%s) + MINUTES * 60 ))
+          from=$(( NIGHT * 10000000 ))
+          status=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            ./splitsim -from "$from" -count 5000 -failures failures || status=1
+            from=$(( from + 5000 ))
+          done
+          exit "$status"
+      - name: Keep the timeline of every failing seed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failing-seeds
+          path: failures/
