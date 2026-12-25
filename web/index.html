@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Splitproof: kill a server, the database keeps working</title>
+  <meta name="description" content="A replicated key-value database written from scratch in Go. Kill servers and cut the network of a simulated five-server cluster in your browser, and watch the data survive.">
+  <!-- Only files from this folder may load or run. The WebAssembly permission covers the simulation. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e6eaed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2630" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Splitproof: kill a server, the database keeps working">
+  <meta property="og:description" content="A replicated key-value database written from scratch in Go, running as five simulated servers in your browser.">
+  <meta property="og:image" content="https://ken-kanike.github.io/splitproof/social.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/fira-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/splitproof-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body data-phase="loading">
+
+<a class="skip" href="#main">Skip to the demo</a>
+
+<header class="top">
+  <a class="wordmark" href="./" aria-label="Splitproof">
+    <span class="wordmark-half">Split</span><span class="wordmark-half">proof</span>
+  </a>
+  <nav aria-label="Links">
+    <a class="nav-wide" href="#how">How it works</a>
+    <a href="https://github.com/Ken-Kanike/splitproof">Source code</a>
+    <a href="https://junaidshaikh.vercel.app">Portfolio</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <noscript>
+    <p class="noscript">This page runs a small database cluster in your browser, and that needs JavaScript. Turn it on and reload the page, or read the <a href="https://github.com/Ken-Kanike/splitproof">source code</a> instead.</p>
+  </noscript>
+
+  <section class="demo" id="demo" aria-label="Live demo">
+
+    <h1 class="title">Kill a server. The&nbsp;database keeps working.</h1>
+
+    <p class="about">Splitproof is a key-value database written from scratch in Go. Here, five simulated servers run its real consensus code in one browser tab.</p>
+
+    <div class="headline" id="headline" data-tone="busy">
+      <h2 class="headline-title" id="headline-title">Getting five servers ready</h2>
+      <p class="headline-text" id="headline-text">The database is being loaded into this browser tab.</p>
+      <button type="button" class="button button-main headline-button" id="retry" hidden>Try again</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <svg class="table" id="table" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="hatch-ground" width="9" height="9"/>
+            <rect class="hatch-line" width="2" height="9"/>
+          </pattern>
+        </defs>
+        <g id="pieces"></g>
+        <circle class="loading-pie" id="loading-pie" fill="none" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)"/>
+      </svg>
+      <div class="agreed" id="agreed" aria-hidden="true">
+        <span class="agreed-count" id="agreed-count">0</span>
+        <span class="agreed-label" id="agreed-label">writes confirmed</span>
+      </div>
+      <canvas class="traffic" id="traffic" aria-hidden="true"></canvas>
+      <div class="servers" id="servers" role="group" aria-label="The five servers"></div>
+      <p class="loading-text" id="loading-text">Loading the simulation</p>
+    </div>
+
+    <div class="verdict" id="verdict" data-status="checking">
+      <svg class="verdict-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path class="mark-consistent" d="M4 12.5l5.5 5.5L20 6.5"/>
+        <path class="mark-violation" d="M5 5l14 14M19 5L5 19"/>
+        <path class="mark-checking" d="M4 12h3M10.5 12h3M17 12h3"/>
+      </svg>
+      <p class="verdict-line"><strong id="verdict-title">Checking</strong> <span id="verdict-count"></span></p>
+      <p class="verdict-text" id="verdict-text">A checker tests every answer against what one correct database could have said.</p>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="button button-icon" id="pause">
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="icon-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/><path class="icon-play" d="M4 2l9 6-9 6z"/></svg>
+        <span id="pause-label">Pause</span>
+      </button>
+      <button type="button" class="button" id="step">Step</button>
+      <label class="speed"><span class="speed-label">Speed</span>
+        <select id="speed">
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </label>
+      <span class="clock"><span class="visually-hidden">Simulated time </span><span id="clock">0:00.0</span></span>
+      <span class="step-text" id="step-text" role="status"></span>
+    </div>
+
+    <ul class="legend" aria-label="What the shapes mean">
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><circle class="key-beat" cx="10" cy="10" r="4.5"/></svg>still alive</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><rect class="key-entry" x="5" y="5" width="10" height="10"/></svg>entries</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><path class="key-vote" d="M10 3.5L16.5 10 10 16.5 3.5 10z"/></svg>vote</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><circle class="key-hollow" cx="10" cy="10" r="4"/></svg>reply</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><circle class="key-hollow" cx="10" cy="10" r="4"/><path class="key-bar" d="M4 16L16 4"/></svg>refusal</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="key-felt" width="20" height="20"/><path class="key-bar" d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>lost</li>
+    </ul>
+
+    <div class="logs" id="logs">
+      <table class="log-table" id="log-table">
+        <caption>
+          <span class="caption-row">
+            <span class="caption-title">Five copies of one list</span>
+            <span class="caption-key"><i class="swatch swatch-confirmed" id="tone-key"></i>confirmed</span>
+            <span class="caption-key"><i class="swatch swatch-waiting"></i>not yet</span>
+            <span class="caption-key">corner: term</span>
+          </span>
+        </caption>
+      </table>
+    </div>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <div class="how-grid">
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <g class="fig-solid"><path d="M18 16h22v18H18zM44 16h22v18H44zM70 16h22v18H70zM96 16h22v18H96z"/><path d="M18 46h22v18H18zM44 46h22v18H44zM70 46h22v18H70zM96 46h22v18H96z"/><path d="M18 76h22v18H18zM44 76h22v18H44zM70 76h22v18H70z"/></g>
+          <g class="fig-hollow"><path d="M122.8 16.8h20.4v16.4h-20.4zM96.8 76.8h20.4v16.4H96.8z"/></g>
+        </svg>
+        <div>
+          <h3>One list, five copies</h3>
+          <p>Every change, such as “set x to 4”, becomes the next line in a list. Each server keeps its own copy, in the same order. Servers with the same list hold the same data.</p>
+        </div>
+      </article>
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <g class="fig-line"><path d="M80 24L28 60M80 24L58 90M80 24l22 66M80 24l52 36"/></g>
+          <g class="fig-plate"><path d="M14 51h28v18H14zM44 81h28v18H44zM88 81h28v18H88zM118 51h28v18h-28z"/></g>
+          <path class="fig-chair" d="M62 11h36v24H62z"/>
+        </svg>
+        <div>
+          <h3>One leader at a time</h3>
+          <p>Changes go to the leader, and it passes them on to the others. In between, it keeps sending a short message that only says it is still alive.</p>
+        </div>
+      </article>
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <g class="fig-line"><path d="M80 82L30 34M80 82V26M80 82l50-48"/></g>
+          <g class="fig-plate"><path d="M16 22h28v18H16zM66 12h28v18H66z"/></g>
+          <path class="fig-gone" d="M116.8 22.8h26.4v16.4h-26.4zM122 26l16 10M138 26l-16 10"/>
+          <path class="fig-chair" d="M64 72h32v22H64z"/>
+          <g class="fig-vote"><path d="M54 49l7 7-7 7-7-7zM80 44l7 7-7 7-7-7z"/></g>
+        </svg>
+        <div>
+          <h3>Elections</h3>
+          <p>When a server hears nothing from the leader for a few seconds, it asks the others for votes. With three votes out of five, its own included, it leads. Each election gets a higher number, called the term, so a leader that comes back from the dead can tell that it was replaced.</p>
+        </div>
+      </article>
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <g class="fig-ring"><ellipse cx="55" cy="55" rx="47" ry="32"/><ellipse cx="105" cy="55" rx="47" ry="32"/></g>
+          <g class="fig-solid"><circle cx="24" cy="55" r="8"/><circle cx="46" cy="55" r="8"/><circle cx="114" cy="55" r="8"/><circle cx="136" cy="55" r="8"/></g>
+          <circle class="fig-chair" cx="80" cy="55" r="10"/>
+        </svg>
+        <div>
+          <h3>Why three of five</h3>
+          <p>A change counts only once three servers have saved it. Any two groups of three have at least one server in common, and nobody votes for a server whose list is behind their own. So the next leader already has every confirmed change.</p>
+        </div>
+      </article>
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <path class="fig-felt" d="M95 12A44 44 0 1 0 95 98Z" transform="translate(-14 0)"/>
+          <path class="fig-off" d="M95 12A44 44 0 0 1 95 98Z" transform="translate(6 0)"/>
+        </svg>
+        <div>
+          <h3>Why it sometimes stops</h3>
+          <p>Two servers cut off from the rest cannot tell whether the other three are dead or are carrying on without them. If they accepted writes anyway, the data could go two different ways. So they refuse until a third server is in touch.</p>
+        </div>
+      </article>
+
+      <article>
+        <svg viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+          <g class="fig-solid"><path d="M14 20h62v14H14zM92 20h50v14H92z"/></g>
+          <g class="fig-hollow"><path d="M40.8 48.8h74.4v12.4H40.8z"/></g>
+          <g class="fig-vote-bar"><path d="M66 76h44v14H66z"/></g>
+          <g class="fig-line"><path d="M54 12v88M98 12v88M126 12v88"/></g>
+        </svg>
+        <div>
+          <h3>What the checker checks</h3>
+          <p>It writes down when each request started, when it ended and what came back. Then it looks for an order in which one ordinary database could have given the same answers. If there is no such order, something went wrong and it reports a violation. The project’s tests run the same check and have found no violations. That is evidence, not proof.</p>
+        </div>
+      </article>
+    </div>
+
+    <p class="honest"><strong>What you are looking at.</strong> This is a simulation, not five real machines. Five copies of the consensus code, compiled from Go to WebAssembly, run in this one browser tab. The network between them is simulated too, and slowed down so that you can follow it. The real server runs the same consensus code over a real network.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>© Junaid Shaikh</p>
+  <nav aria-label="More">
+    <a href="https://github.com/Ken-Kanike/splitproof">Source code on GitHub</a>
+    <a href="https://junaidshaikh.vercel.app">Portfolio</a>
+  </nav>
+</footer>
+
+<div class="toast" id="toast" role="status" data-shown="false"></div>
+<div class="visually-hidden" id="announcer" aria-live="polite"></div>
+<div class="visually-hidden" id="verdict-announcer" aria-live="polite"></div>
+</body>
+</html>

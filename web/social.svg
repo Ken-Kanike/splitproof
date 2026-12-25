@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="'Splitproof Display','Century Gothic',Futura,sans-serif" font-weight="700">
+  <!-- Source of social.png. Render it at 1200 by 630 with the display font from fonts/. -->
+  <defs><pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#66736f"/><rect width="3" height="12" fill="#7b8884"/></pattern></defs>
+  <rect width="1200" height="630" fill="#e6eaed"/>
+  <path d="M187.1 127.4A235 235 0 1 1 327.8 560.2Z" fill="#0c4433" transform="translate(0 9)"/><path d="M187.1 127.4A235 235 0 1 1 327.8 560.2Z" fill="#17694f"/>
+  <path d="M160.5 136.1A235 235 0 0 0 301.1 568.9Z" fill="#434d4a" transform="translate(0 9)"/><path d="M160.5 136.1A235 235 0 0 0 301.1 568.9Z" fill="url(#hatch)"/>
+  <g fill="#ffc52e"><rect x="404" y="154" width="20" height="20"/><rect x="484" y="374" width="20" height="20"/></g>
+  <g transform="translate(263 58)"><rect width="100" height="66" rx="4" fill="#ffffff" stroke="#15212c" stroke-width="2"/><text x="50" y="49" text-anchor="middle" font-size="46" fill="#15212c">1</text></g>
+  <g transform="translate(487 220)"><rect width="100" height="66" rx="4" fill="#ffc52e" stroke="#15212c" stroke-width="4"/><text x="50" y="49" text-anchor="middle" font-size="46" fill="#15212c">2</text></g>
+  <g transform="translate(401 483)"><rect width="100" height="66" rx="4" fill="#ffffff" stroke="#15212c" stroke-width="2"/><text x="50" y="49" text-anchor="middle" font-size="46" fill="#15212c">3</text></g>
+  <g transform="translate(99 491)"><rect width="100" height="66" rx="4" fill="#ffffff" stroke="#15212c" stroke-width="2"/><text x="50" y="49" text-anchor="middle" font-size="46" fill="#15212c">4</text></g>
+  <g transform="translate(13 229)"><rect width="100" height="66" rx="4" fill="#ffffff" stroke="#15212c" stroke-width="2"/><text x="50" y="49" text-anchor="middle" font-size="46" fill="#15212c">5</text></g>
+  <g fill="#15212c" letter-spacing="-2">
+    <text x="628" y="205" font-size="50">Split</text><path d="M723 219L735 161" stroke="#17694f" stroke-width="4"/><text x="737" y="214" font-size="50">proof</text>
+    <text x="626" y="322" font-size="66">Kill a server.</text>
+    <text x="626" y="396" font-size="66">The database</text>
+    <text x="626" y="470" font-size="66">keeps working.</text>
+  </g>
+</svg>
