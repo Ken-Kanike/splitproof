@@ -16,6 +16,11 @@ beside the database you already have.
 
 ![The live page after the network was cut: three servers carry on, two refuse writes](docs/images/live-page.png)
 
+With a known mistake switched on, the checker catches it and the page says what
+went wrong:
+
+![A frozen leader answered with old data, and the page reports the violation](docs/images/broken-code.png)
+
 ## What it survives
 
 | Trouble | What happens |
@@ -68,6 +73,8 @@ servers on every push, while their leader is killed:
 | [python/nightly_report.py](examples/python/nightly_report.py) | Many workers, one at a time, beside a PostgreSQL or SQLite database that refuses a worker whose turn is over |
 | [node/flags.mjs](examples/node/flags.mjs) | Feature flags shared by all copies of a web service |
 | [go/main.go](examples/go/main.go) | Numbers without duplicates, handed out on many machines |
+
+[![The page about using it beside an existing database](docs/images/use-it.png)](https://ken-kanike.github.io/splitproof/use.html)
 
 ## How it works
 
