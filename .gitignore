@@ -1,0 +1,16 @@
+# Binaries and build output
+/bin/
+/dist/
+/web/splitproof.wasm
+/web/wasm_exec.js
+*.test
+*.prof
+coverage.out
+
+# Local cluster data
+/data/
+
+# Simulator failure reports
+/failures/
+
+.DS_Store
