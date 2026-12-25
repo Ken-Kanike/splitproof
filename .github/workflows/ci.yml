@@ -35,3 +35,21 @@ jobs:
         run: go test -race ./...
       - name: Compare native Go with WebAssembly
         run: scripts/compare-wasm.sh 50
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start three servers
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Write, kill a server, and read the value back
+        run: |
+          servers=http://node1:8000,http://node2:8000,http://node3:8000
+          docker compose exec -T node1 /bin/splitctl put -servers "$servers" -timeout 30s city Mumbai
+          docker compose kill node3
+          test "$(docker compose exec -T node1 /bin/splitctl get -servers "$servers" -timeout 30s city)" = Mumbai
+          docker compose exec -T node1 /bin/splitctl status -servers "$servers"
+      - name: Show the servers' logs
+        if: failure()
+        run: docker compose logs
