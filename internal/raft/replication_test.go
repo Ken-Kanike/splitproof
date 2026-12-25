@@ -325,3 +325,19 @@ func TestBacktrackingTakesOneProbePerTerm(t *testing.T) {
 		t.Fatalf("repair took %d rejections for a tail with 4 wrong terms", rejections)
 	}
 }
+
+func TestUncommittedBytes(t *testing.T) {
+	c := newCluster(t, 3)
+	lead := c.elect(1)
+	propose(t, lead, "committed")
+	c.settle()
+	compactAll(lead, 0)
+	if got := lead.UncommittedBytes(); got != 0 {
+		t.Errorf("%d bytes are uncommitted, want 0", got)
+	}
+	propose(t, lead, "abc")
+	propose(t, lead, "de")
+	if got := lead.UncommittedBytes(); got != 5 {
+		t.Errorf("%d bytes are uncommitted, want 5", got)
+	}
+}

@@ -120,6 +120,7 @@ func (r *Replica) install(s raft.Snapshot, out *Output) error {
 		}
 		delete(r.writes, index)
 	}
+	r.appliedBytes, r.snapshotBytes = 0, len(s.Data)
 	return nil
 }
 
@@ -139,12 +140,13 @@ func (r *Replica) apply(e raft.Entry, out *Output) {
 		out.Responses = append(out.Responses, resp)
 	}
 	delete(r.writes, e.Index)
+	r.appliedBytes += len(e.Data)
 }
 
 // maybeSnapshot saves the state and trims the log once enough has been applied.
 func (r *Replica) maybeSnapshot() error {
 	st := r.raft.Status()
-	if st.Applied-st.Snapshot < uint64(r.cfg.SnapshotEvery) {
+	if st.Applied-st.Snapshot < uint64(r.cfg.SnapshotEvery) && !r.tooManyBytes() {
 		return nil
 	}
 	s := r.raft.SnapshotAt(r.machine.Snapshot())
@@ -156,9 +158,40 @@ func (r *Replica) maybeSnapshot() error {
 	if err := r.log.Reset(at, r.raft.HardState(), r.raft.EntriesAfter(s.Index)); err != nil {
 		return err
 	}
-	r.raft.Compact(s, r.cfg.KeepEntries)
+	r.raft.Compact(s, r.entriesToKeep(s.Index))
+	r.appliedBytes, r.snapshotBytes = 0, len(s.Data)
 	if r.cfg.Hooks.Snapshot != nil {
 		r.cfg.Hooks.Snapshot(s)
 	}
 	return nil
+}
+
+// tooManyBytes reports whether the applied entries take up so much memory that
+// they should go. A snapshot writes the whole state, so with a large state the
+// limit grows along with it. Otherwise most of what the disk does would be
+// snapshots.
+func (r *Replica) tooManyBytes() bool {
+	limit := r.cfg.SnapshotBytes
+	return limit > 0 && r.appliedBytes >= max(limit, r.snapshotBytes)
+}
+
+// entriesToKeep returns how many of the entries up to index should stay in
+// memory after a snapshot.
+func (r *Replica) entriesToKeep(index uint64) int {
+	keep := uint64(r.cfg.KeepEntries)
+	if r.cfg.SnapshotBytes == 0 {
+		return int(keep)
+	}
+	entries := r.raft.EntriesAfter(index - min(index, keep))
+	n, bytes := 0, 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Index > index {
+			continue // not applied yet, so it stays in any case
+		}
+		if bytes += len(entries[i].Data); bytes > r.cfg.SnapshotBytes {
+			break
+		}
+		n++
+	}
+	return n
 }

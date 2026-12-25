@@ -58,6 +58,27 @@ func AppendMessage(b []byte, m Message) []byte {
 	return b
 }
 
+// Size returns the length of m's encoding, rounded up. Queues use it to limit
+// how much memory waiting messages hold, without encoding them first.
+func (m Message) Size() int {
+	n := maxMessageHead
+	for _, e := range m.Entries {
+		n += maxEntryHead + len(e.Data)
+	}
+	if m.Snapshot != nil {
+		n += maxEntryHead + len(m.Snapshot.Data)
+	}
+	return n
+}
+
+const (
+	// maxMessageHead covers the type, the flags, nine numbers and a count, and
+	// maxEntryHead covers three numbers and the type. Each number takes at
+	// most binary.MaxVarintLen64 bytes.
+	maxMessageHead = 2 + 10*binary.MaxVarintLen64
+	maxEntryHead   = 1 + 3*binary.MaxVarintLen64
+)
+
 // DecodeMessage reads one message from b and returns what follows it. It is
 // safe to call on untrusted bytes.
 func DecodeMessage(b []byte) (Message, []byte, error) {

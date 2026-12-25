@@ -45,6 +45,19 @@ func TestMessageRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSizeIsNeverTooSmall(t *testing.T) {
+	const big = 1<<64 - 1
+	largest := Message{Type: MsgSnapshot, From: big, To: big, Term: big, Index: big, LogTerm: big, Commit: big,
+		Reject: true, ConflictIndex: big, ConflictTerm: big, ReadRound: big,
+		Entries:  []Entry{{Term: big, Index: big, Data: make([]byte, 1000)}, {Term: big, Index: big}},
+		Snapshot: &Snapshot{Index: big, Term: big, Data: make([]byte, 1000)}}
+	for _, m := range append(sampleMessages(), largest) {
+		if encoded := len(AppendMessage(nil, m)); m.Size() < encoded {
+			t.Errorf("%v: Size is %d, but the encoding has %d bytes", m.Type, m.Size(), encoded)
+		}
+	}
+}
+
 func TestDecodeRejectsTruncatedMessages(t *testing.T) {
 	for _, m := range sampleMessages() {
 		b := AppendMessage(nil, m)

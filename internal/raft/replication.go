@@ -29,6 +29,16 @@ func (r *Raft) Propose(data []byte) (index, term uint64, err error) {
 	return index, r.term, nil
 }
 
+// UncommittedBytes returns the size of the commands that are waiting to be
+// committed. MaxUncommitted limits only their number.
+func (r *Raft) UncommittedBytes() int {
+	n := 0
+	for _, e := range r.log.entries[r.log.committed-r.log.offset:] {
+		n += len(e.Data)
+	}
+	return n
+}
+
 func (r *Raft) becomeLeader() {
 	r.role = Leader
 	r.lead = r.id

@@ -257,3 +257,52 @@ func TestMissingSnapshotIsAnError(t *testing.T) {
 		t.Fatalf("err = %v, want it to say that files are missing", err)
 	}
 }
+
+// A count of entries does not bound memory when the values are large, so their
+// size counts too.
+func TestLargeValuesAreCompactedBySize(t *testing.T) {
+	const limit = 100 << 10
+	c := config(1, 1, newDisk())
+	c.SnapshotEvery, c.KeepEntries, c.SnapshotBytes = 1<<30, 1000, limit
+	r := open(t, c)
+	for r.Status().Role != raft.Leader {
+		r.Tick()
+	}
+	flush(t, r)
+	inMemory := func() (bytes int) {
+		for _, e := range r.Entries(0) {
+			bytes += len(e.Data)
+		}
+		return bytes
+	}
+	value := strings.Repeat("x", 10<<10)
+	write := func(i int, key string) {
+		if err := r.Write(uint64(i), put(key, value)); err != nil {
+			t.Fatal(err)
+		}
+		if out := flush(t, r); len(out.Responses) != 1 || out.Responses[0].Err != nil {
+			t.Fatalf("write %d: %+v", i, out.Responses)
+		}
+	}
+	for i := range 100 {
+		write(i, "k") // always the same key, so the state stays small
+		// The entries since the snapshot, those kept from before it, and the
+		// one that crosses the line.
+		if got, most := inMemory(), 2*limit+len(value)+100; got > most {
+			t.Fatalf("after %d writes the log holds %d bytes, more than %d", i+1, got, most)
+		}
+	}
+	if r.Status().Snapshot == 0 {
+		t.Fatal("no snapshot was made")
+	}
+
+	// With a state larger than the limit, snapshots become rarer.
+	snapshots := 0
+	r.cfg.Hooks.Snapshot = func(raft.Snapshot) { snapshots++ }
+	for i := range 100 {
+		write(i, fmt.Sprint("k", i))
+	}
+	if snapshots < 2 || snapshots > 5 {
+		t.Errorf("%d snapshots while the state grew to ten times the limit, want one for each doubling", snapshots)
+	}
+}

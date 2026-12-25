@@ -38,8 +38,14 @@ type Config struct {
 	FS wal.FS
 	// SnapshotEvery is how many entries are applied between snapshots.
 	SnapshotEvery int
+	// SnapshotBytes also makes a snapshot due once the entries applied since
+	// the last one hold this many bytes, or as many as the whole state if that
+	// is more. They all stay in memory until then, so with large values a
+	// limit on their number alone is no limit. Zero means there is none.
+	SnapshotBytes int
 	// KeepEntries is how many entries before a snapshot stay in memory for
-	// followers that are slightly behind.
+	// followers that are slightly behind. They hold at most SnapshotBytes too,
+	// if that is set.
 	KeepEntries int
 	// SegmentBytes is the size at which the log starts a new file.
 	SegmentBytes int64
@@ -99,6 +105,9 @@ type Replica struct {
 	reads  map[uint64]string // key to read, by request ID
 	failed error
 
+	appliedBytes  int // size of the entries applied since the last snapshot
+	snapshotBytes int // size of that snapshot
+
 	// Recovery describes what Open found on disk.
 	Recovery Recovery
 }
@@ -118,8 +127,8 @@ type pendingWrite struct {
 // Open recovers a server from its disk, or creates a new one if the disk is
 // empty.
 func Open(cfg Config) (*Replica, error) {
-	if cfg.SnapshotEvery <= 0 || cfg.KeepEntries < 0 {
-		return nil, errors.New("replica: SnapshotEvery must be positive and KeepEntries must not be negative")
+	if cfg.SnapshotEvery <= 0 || cfg.SnapshotBytes < 0 || cfg.KeepEntries < 0 {
+		return nil, errors.New("replica: SnapshotEvery must be positive, and SnapshotBytes and KeepEntries must not be negative")
 	}
 	snaps, err := snapshot.Open(cfg.FS)
 	if err != nil {
@@ -155,14 +164,16 @@ func Open(cfg Config) (*Replica, error) {
 		return nil, errors.Join(err, log.Close())
 	}
 	return &Replica{
-		cfg:      cfg,
-		raft:     core,
-		log:      log,
-		snaps:    snaps,
-		machine:  machine,
-		writes:   map[uint64][]pendingWrite{},
-		reads:    map[uint64]string{},
-		Recovery: Recovery{Snapshot: snap.Index, Entries: len(entries), TornBytes: state.Torn},
+		cfg:     cfg,
+		raft:    core,
+		log:     log,
+		snaps:   snaps,
+		machine: machine,
+		writes:  map[uint64][]pendingWrite{},
+		reads:   map[uint64]string{},
+
+		snapshotBytes: len(snap.Data),
+		Recovery:      Recovery{Snapshot: snap.Index, Entries: len(entries), TornBytes: state.Torn},
 	}, nil
 }
 
@@ -223,6 +234,10 @@ func (r *Replica) Read(id uint64, key string) error {
 
 // Status describes the consensus state.
 func (r *Replica) Status() raft.Status { return r.raft.Status() }
+
+// UncommittedBytes returns the size of the writes that this server has accepted
+// and that a majority does not have yet, as far as it knows.
+func (r *Replica) UncommittedBytes() int { return r.raft.UncommittedBytes() }
 
 // Machine gives access to the key-value state. Reading it directly skips the
 // leadership check, so what it returns may be out of date.
