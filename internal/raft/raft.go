@@ -70,6 +70,12 @@ type Raft struct {
 	lead NodeID
 	log  raftLog
 
+	// elapsed counts ticks since the last heartbeat sent (leader) or the last
+	// sign of a leader (everyone else).
+	elapsed         int
+	electionTimeout int
+	votes           map[NodeID]bool // answers received in the current election
+
 	// persisted is the hard state last confirmed to be on disk.
 	persisted HardState
 	outbox    []Message
@@ -105,8 +111,11 @@ func New(cfg Config) (*Raft, error) {
 		r.log.append(e)
 	}
 	r.log.stable = r.log.lastIndex()
+	r.resetElectionTimer()
 	return r, nil
 }
+
+func (r *Raft) quorum() int { return len(r.peers)/2 + 1 }
 
 func (r *Raft) hardState() HardState { return HardState{Term: r.term, Vote: r.vote} }
 
