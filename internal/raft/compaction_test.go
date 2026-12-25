@@ -145,3 +145,18 @@ func TestCompactionNeverDropsUnappliedEntries(t *testing.T) {
 	l.applied = 1
 	mustPanic(t, "compacting past the applied index", func() { l.compact(2) })
 }
+
+func TestEntriesAfterReturnsWhatIsLeft(t *testing.T) {
+	c := newCluster(t, 1)
+	n := c.elect(1)
+	for i := range 9 {
+		propose(t, n, fmt.Sprint(i))
+	}
+	c.settle()
+	compactAll(n, 3) // entries 1 to 10, of which 8 to 10 stay
+	for after, want := range map[uint64]int{0: 3, 6: 3, 7: 3, 8: 2, 10: 0, 11: 0} {
+		if got := n.EntriesAfter(after); len(got) != want {
+			t.Errorf("%d entries after %d, want %d", len(got), after, want)
+		}
+	}
+}

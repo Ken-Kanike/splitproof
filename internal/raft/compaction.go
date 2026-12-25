@@ -22,9 +22,10 @@ func (r *Raft) Compact(s Snapshot, keep int) {
 	}
 }
 
-// EntriesAfter returns the entries that follow index.
+// EntriesAfter returns the entries that follow index, as far as they are still
+// in memory.
 func (r *Raft) EntriesAfter(index uint64) []Entry {
-	return r.log.slice(index+1, len(r.log.entries), maxInt)
+	return r.log.slice(max(index, r.log.offset)+1, len(r.log.entries), maxInt)
 }
 
 // sendSnapshot sends the whole state to a follower that needs entries this
