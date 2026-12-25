@@ -40,6 +40,10 @@ $ splitproof -id 1 -data /var/lib/splitproof \
     -clients 1=http://10.0.0.1:8001,2=http://10.0.0.2:8001,3=http://10.0.0.3:8001
 ```
 
+[deploy/splitproof.service](../deploy/splitproof.service) does this with systemd,
+and says at its top how to install it. It starts a server again after a crash,
+but not after one that stopped itself because of its disk.
+
 Use three or five servers. Three survive the loss of one, and five the loss of
 two. A fourth server adds no safety over three. The set of servers cannot change
 later.

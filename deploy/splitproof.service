@@ -1,0 +1,36 @@
+# Runs one Splitproof server under systemd. Use the same file on each machine.
+#
+#   sudo useradd --system splitproof
+#   sudo install splitproof splitctl /usr/local/bin/
+#   sudo install -m 644 -D splitproof.env /etc/splitproof.env      # then edit it
+#   sudo install -m 644 splitproof.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now splitproof
+
+[Unit]
+Description=Splitproof, a replicated key-value database
+Documentation=https://github.com/Ken-Kanike/splitproof/blob/main/docs/OPERATIONS.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=splitproof
+EnvironmentFile=/etc/splitproof.env
+StateDirectory=splitproof
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/splitproof -id ${ID} -data /var/lib/splitproof \
+    -listen-client ${LISTEN_CLIENT} -listen-peer ${LISTEN_PEER} \
+    -peers ${PEERS} -clients ${CLIENTS}
+# Restart after a crash, but not after the server has stopped itself because of
+# a disk error. Look at the disk first then, see "When something goes wrong".
+Restart=on-abnormal
+RestartSec=1
+TimeoutStopSec=20
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target
