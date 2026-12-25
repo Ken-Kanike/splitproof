@@ -299,6 +299,14 @@ func (c *Client) repeat(ctx context.Context, r request) (a answer, open bool, er
 		case done:
 			return a, open, nil
 		case rejected:
+			switch a.Code {
+			case "too_large", "bad_key", "bad_body":
+				// Every server judges the content alike, so the earlier copies
+				// were refused as well. A server may close the connection
+				// before it has read all of a body that is too large, and then
+				// its first refusal never gets here.
+				open = false
+			}
 			return fail(a.Message)
 		case lost:
 			open = open || r.method != http.MethodGet // a read has no effect

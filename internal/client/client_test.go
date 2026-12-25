@@ -328,6 +328,17 @@ func TestFollowsHints(t *testing.T) {
 	}
 }
 
+// A server that refuses a large body may cut the connection while the client is
+// still sending. The next refusal settles what happened to the first copy.
+func TestRefusalOfTheContentCoversLostCopies(t *testing.T) {
+	servers := newCluster(t, 1, nil, noRequest)
+	c := newClient(t, servers.urls()...)
+	err := c.Put(within(t, 5*time.Second), "k", strings.Repeat("v", kv.MaxValueBytes+1))
+	if !errors.Is(err, ErrRefused) || errors.Is(err, ErrUnknown) {
+		t.Errorf("err = %v, want refused", err)
+	}
+}
+
 func TestRefusalsAreNotRepeated(t *testing.T) {
 	servers := newCluster(t, 3)
 	c := newClient(t, servers.urls()...)
