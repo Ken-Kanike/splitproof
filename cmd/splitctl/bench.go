@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ken-Kanike/splitproof/internal/client"
+	"github.com/Ken-Kanike/splitproof/client"
 )
 
 // load is a set of clients that keep a cluster busy.

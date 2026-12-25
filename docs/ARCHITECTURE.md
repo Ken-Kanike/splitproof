@@ -57,7 +57,7 @@ flowchart TB
 | `internal/snapshot` | Copies of the whole state |
 | `internal/replica` | Joins the four above into one server |
 | `internal/node`, `transport`, `api`, `osfs`, `metrics` | Run a replica on a real machine |
-| `internal/client` | A Go client that retries safely; `splitctl` uses it |
+| `client` | A Go client that retries safely; `splitctl` uses it |
 | `internal/sim`, `simdisk` | Run whole clusters in a simulation |
 | `internal/check` | Decides whether clients saw a correct database |
 | `internal/live` | The interactive cluster behind the web page |

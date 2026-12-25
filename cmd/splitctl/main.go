@@ -22,7 +22,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Ken-Kanike/splitproof/internal/client"
+	"github.com/Ken-Kanike/splitproof/client"
 )
 
 // The exit codes let a script tell apart what went wrong. After exitRefused
