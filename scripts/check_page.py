@@ -81,7 +81,9 @@ def check(page, name, url, shots):
                 shot(f"run-{run}-{len(parts)}")
             page.wait_for_timeout(100)
             assert len(parts) < 20
-        assert "whole run" in page.inner_text("body"), f"guided run {run!r} did not reach its end"
+        # The message may still be fading in, so read it whether or not it shows.
+        ending = page.text_content("#toast")
+        assert "whole run" in ending, f"guided run {run!r} did not reach its end: {ending!r}"
         healthy(f"after guided run {run!r}")
         print(f"  {name}: guided run {run!r} finished in {len(parts)} parts")
 

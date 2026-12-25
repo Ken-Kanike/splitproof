@@ -115,6 +115,25 @@ catch each of them, and CI checks that it still does on every push.
 Command: `go run ./cmd/splitsim -count 10000 -bug commit-old-terms`, and the same
 with each of the other names.
 
+## Measured speed
+
+Three real servers and the load on one small machine: 2 cores of an Intel Xeon at
+2.60 GHz, 8 GiB of memory, ext4, Ubuntu 24.04, Go 1.27.5. Values have 100 bytes,
+and every write is synced to disk on a majority before it is confirmed.
+
+| Load | Operations per second | p50 | p99 |
+|---|---|---|---|
+| Writes, 1 client | 725 | 1.1ms | 5.77ms |
+| Writes, 16 clients | 2,019 | 7.56ms | 16.26ms |
+| Writes, 64 clients | 3,043 | 20.32ms | 44.44ms |
+| Reads, 16 clients | 11,009 | 1.17ms | 5.49ms |
+| Half and half, 16 clients | 2,601 | 5.58ms | 14.96ms |
+
+When the leader is killed with `kill -9`, writes stop until there is a new one. In
+five tries the longest gap between two successful writes was 0.55 to 1.16 seconds.
+
+Command: `scripts/bench.sh`. It prints the full report for your machine.
+
 ## Limitations
 
 - **No authentication and no encryption.** Do not expose it to the internet.
@@ -128,6 +147,7 @@ with each of the other names.
 
 - [Architecture](docs/ARCHITECTURE.md): how it works, and why it is built this way
 - [Testing](docs/TESTING.md): the simulator, the checker, and how to replay a failure
+- [Operations](docs/OPERATIONS.md): running a cluster, flags, API, metrics and recovery
 
 ## References
 

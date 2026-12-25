@@ -139,6 +139,7 @@ The nightly workflow keeps the timelines of failing seeds as artifacts.
 | `internal/wal`, `internal/snapshot` | Cut the power at every single disk operation and check that everything confirmed is still there |
 | Fuzz tests | Feed random bytes to everything that reads bytes: messages, log files, snapshots and shared links |
 | `cmd/splitproof` end-to-end test | Starts three real processes, kills the leader with SIGKILL again and again while clients write, and checks every confirmed write afterwards |
+| `docker` job in CI | Builds the image, starts three containers, kills one and reads a value back |
 | `scripts/check_page.py` | Uses the live page like a visitor, at the size of a laptop and of a phone |
 
 ```console
