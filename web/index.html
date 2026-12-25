@@ -73,6 +73,29 @@
       <p class="loading-text" id="loading-text">Loading the simulation</p>
     </div>
 
+    <div class="actions">
+      <div class="action-buttons">
+        <button type="button" class="button button-main" id="kill-leader" aria-disabled="true">Kill the leader</button>
+        <button type="button" class="button" id="cut" aria-expanded="false" aria-controls="cut-tray" aria-disabled="true">Cut the network</button>
+        <button type="button" class="button" id="chaos" aria-pressed="false" aria-disabled="true">Chaos for 30 s</button>
+        <button type="button" class="button" id="repair" aria-disabled="true">Repair all</button>
+      </div>
+      <div class="cut-tray" id="cut-tray" hidden>
+        <p>Draw a line on the table, or pick the sides.</p>
+        <div class="sides" role="group" aria-label="Sides">
+          <button type="button" class="side" data-side-of="1">1 <span class="side-letter">A</span></button>
+          <button type="button" class="side" data-side-of="2">2 <span class="side-letter">A</span></button>
+          <button type="button" class="side" data-side-of="3">3 <span class="side-letter">A</span></button>
+          <button type="button" class="side" data-side-of="4">4 <span class="side-letter">A</span></button>
+          <button type="button" class="side" data-side-of="5">5 <span class="side-letter">A</span></button>
+        </div>
+        <div class="cut-buttons">
+          <button type="button" class="button button-main" id="cut-now">Cut</button>
+          <button type="button" class="button" id="cut-cancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+
     <div class="verdict" id="verdict" data-status="checking">
       <svg class="verdict-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path class="mark-consistent" d="M4 12.5l5.5 5.5L20 6.5"/>
@@ -122,6 +145,67 @@
           </span>
         </caption>
       </table>
+    </div>
+  </section>
+
+  <section class="hands" aria-labelledby="hands-title">
+    <h2 id="hands-title">Use the database yourself</h2>
+    <div class="hands-grid">
+
+      <div class="hands-form">
+        <form id="request-form" autocomplete="off">
+          <div class="fields">
+            <label for="key">Key
+              <input id="key" name="key" value="city" maxlength="60" autocapitalize="none" spellcheck="false">
+            </label>
+            <label for="value">Value
+              <input id="value" name="value" value="Mumbai" maxlength="200" autocapitalize="none" spellcheck="false">
+            </label>
+          </div>
+          <div class="form-buttons">
+            <button class="button button-main" name="kind" value="put">Write</button>
+            <button class="button" name="kind" value="get">Read</button>
+            <button class="button" name="kind" value="delete">Delete</button>
+          </div>
+        </form>
+
+        <h3>Stored now</h3>
+        <p class="empty" id="data-empty">Nothing yet. Write a key to see it here.</p>
+        <dl class="data" id="data"></dl>
+
+        <h3>Conditions</h3>
+        <label class="switch" for="auto-traffic">
+          <input type="checkbox" id="auto-traffic" role="switch" checked>
+          <span>Send requests automatically</span>
+        </label>
+        <div class="slider">
+          <label for="loss">Messages lost</label>
+          <output id="loss-value" for="loss">0%</output>
+          <input type="range" id="loss" min="0" max="50" step="5" value="0">
+        </div>
+        <div class="slider">
+          <label for="delay">Message delay, one way</label>
+          <output id="delay-value" for="delay">300 ms</output>
+          <input type="range" id="delay" min="50" max="1000" step="50" value="300">
+        </div>
+      </div>
+
+      <div class="hands-requests">
+        <h3>Recent requests</h3>
+        <p class="empty" id="requests-empty">No requests yet.</p>
+        <ul class="requests" id="requests"></ul>
+        <p class="aside">“Outcome unknown” means that no answer came back in time. The write may or may not have been saved, and the checker allows for both.</p>
+      </div>
+
+      <div class="hands-events">
+        <h3>What happened</h3>
+        <p class="empty" id="events-empty">Nothing yet.</p>
+        <ol class="events" id="events" tabindex="0" aria-label="What happened, newest first"></ol>
+      </div>
+    </div>
+
+    <div class="share">
+      <button type="button" class="button" id="new-run">Start a new cluster</button>
     </div>
   </section>
 
