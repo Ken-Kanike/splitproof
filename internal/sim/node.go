@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"github.com/Ken-Kanike/splitproof/internal/kv"
 	"github.com/Ken-Kanike/splitproof/internal/raft"
 	"github.com/Ken-Kanike/splitproof/internal/replica"
 	"github.com/Ken-Kanike/splitproof/internal/simdisk"
@@ -27,7 +28,14 @@ type node struct {
 	slowness    int // disk writes take this many times longer
 	tickEvery   Time
 
+	waiting  map[uint64]func(reply)
 	lastSeen raft.Status
+}
+
+// reply is a server's answer to a client.
+type reply struct {
+	replica.Response
+	leader int // the server's best guess, or zero
 }
 
 func newNode(w *World, id int, r *Rand) *node {
@@ -46,6 +54,7 @@ func (n *node) start() {
 	n.life++
 	n.up = true
 	n.busy, n.tickDue, n.inbox = false, false, nil
+	n.waiting = map[uint64]func(reply){}
 
 	n.pausedUntil = 0
 
@@ -169,10 +178,20 @@ func (n *node) work() {
 	})
 }
 
-// release lets messages leave the machine.
+// release lets messages and answers leave the machine.
 func (n *node) release(out replica.Output) {
 	for _, m := range out.Messages {
 		n.w.send(m)
+	}
+	for _, r := range out.Responses {
+		n.answer(r)
+	}
+}
+
+func (n *node) answer(r replica.Response) {
+	if done := n.waiting[r.ID]; done != nil {
+		delete(n.waiting, r.ID)
+		done(reply{Response: r, leader: int(n.rep.Status().Leader)})
 	}
 }
 
@@ -181,6 +200,9 @@ func (n *node) observe() {
 	s := n.rep.Status()
 	was := n.lastSeen
 	n.lastSeen = s
+	if s.Vote != was.Vote && s.Vote != raft.None && int(s.Vote) != n.id {
+		n.w.notice(voted, n.id)
+	}
 	if s.Role == was.Role && s.Term == was.Term {
 		return
 	}
@@ -188,6 +210,7 @@ func (n *node) observe() {
 	case s.Role == raft.Leader:
 		n.w.Stats.Elections++
 		n.w.record(Record{Kind: BecameLeader, Node: n.id, A: s.Term})
+		n.w.notice(tookOver, n.id)
 	case s.Role == raft.Candidate:
 		n.w.record(Record{Kind: BecameCandidate, Node: n.id, A: s.Term})
 	case was.Role == raft.Leader:
@@ -214,6 +237,34 @@ func (n *node) crashed(how string) {
 	n.lastSeen.Role = raft.Follower
 	n.lastSeen.Leader = raft.None
 	n.w.record(Record{Kind: Crashed, Node: n.id, B: hashBytes(how), Text: how})
+	if n.w.onCrash != nil {
+		n.w.onCrash(n.id)
+	}
+}
+
+// request hands a client's request to the server process.
+func (n *node) request(req request, done func(reply)) {
+	n.receive(func() {
+		n.w.requestID++
+		id := n.w.requestID
+		var err error
+		if req.read {
+			err = n.rep.Read(id, req.key)
+		} else {
+			err = n.rep.Write(id, req.command)
+		}
+		n.waiting[id] = done
+		if err != nil {
+			n.answer(replica.Response{ID: id, Err: err})
+		}
+	})
+}
+
+// request is what a client asks of a server.
+type request struct {
+	read    bool
+	key     string
+	command kv.Command
 }
 
 // Crash cuts the power of a server. What was not synced to its disk may be

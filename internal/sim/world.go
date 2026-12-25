@@ -13,6 +13,7 @@ package sim
 import (
 	"fmt"
 
+	"github.com/Ken-Kanike/splitproof/internal/check"
 	"github.com/Ken-Kanike/splitproof/internal/raft"
 	"github.com/Ken-Kanike/splitproof/internal/replica"
 )
@@ -67,7 +68,7 @@ func DefaultConfig(seed uint64) Config {
 	}
 }
 
-// World is one simulated cluster.
+// World is one simulated cluster and its clients.
 type World struct {
 	cfg    Config
 	now    Time
@@ -80,13 +81,24 @@ type World struct {
 	flights map[uint64]*Flight
 	flight  uint64
 
-	netRand *Rand
+	netRand, clientRand *Rand
 
 	violation *Violation
 
 	hash    hasher
 	records []Record
 	Stats   Stats
+
+	// history is what the clients saw. stamp orders calls and returns.
+	history   []check.Op
+	stamp     int64
+	requestID uint64
+	clients   int
+
+	// onCrash, if set, is told about every crash.
+	onCrash func(id int)
+	// onMoment, if set, is told about delicate moments.
+	onMoment func(m moment, id int)
 }
 
 // Stats counts what happened in a run.
@@ -94,6 +106,7 @@ type Stats struct {
 	Events, Messages, Dropped           int
 	Elections, Crashes, TornWrites      int
 	Partitions, Snapshots, DiskFailures int
+	Operations, Unknown                 int
 }
 
 // Add sums two sets of counts.
@@ -107,6 +120,8 @@ func (s *Stats) Add(o Stats) {
 	s.Partitions += o.Partitions
 	s.Snapshots += o.Snapshots
 	s.DiskFailures += o.DiskFailures
+	s.Operations += o.Operations
+	s.Unknown += o.Unknown
 }
 
 // Violation is a broken promise.
@@ -122,11 +137,12 @@ func (v *Violation) Error() string { return fmt.Sprintf("%s at %v: %s", v.Rule, 
 func New(cfg Config) *World {
 	root := NewRand(cfg.Seed)
 	w := &World{
-		cfg:     cfg,
-		net:     cfg.Network,
-		flights: map[uint64]*Flight{},
-		netRand: root.Fork(),
-		hash:    newHash,
+		cfg:        cfg,
+		net:        cfg.Network,
+		flights:    map[uint64]*Flight{},
+		netRand:    root.Fork(),
+		clientRand: root.Fork(),
+		hash:       newHash,
 	}
 	w.cut = make([][]bool, cfg.Nodes)
 	for i := range w.cut {
@@ -150,8 +166,18 @@ func (w *World) Hash() uint64 { return uint64(w.hash) }
 // Records returns the history, if Config.KeepRecords is set.
 func (w *World) Records() []Record { return w.records }
 
+// History returns every client operation that has finished or may have taken
+// effect.
+func (w *World) History() []check.Op { return w.history }
+
 // Violation returns the first broken promise, or nil.
 func (w *World) Violation() *Violation { return w.violation }
+
+func (w *World) notice(m moment, id int) {
+	if w.onMoment != nil {
+		w.onMoment(m, id)
+	}
+}
 
 func (w *World) violate(rule, format string, args ...any) {
 	if w.violation == nil {
