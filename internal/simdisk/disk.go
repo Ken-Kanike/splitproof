@@ -64,6 +64,7 @@ type Disk struct {
 	// countdown is the number of operations until the planned crash. Zero
 	// means that none is planned.
 	countdown  int
+	operations int
 	ignoreSync bool
 }
 
@@ -106,6 +107,9 @@ func (d *Disk) Restart() {
 
 // Crashed reports whether the machine is down.
 func (d *Disk) Crashed() bool { return d.crashed }
+
+// Operations counts every operation so far that changed something.
+func (d *Disk) Operations() int { return d.operations }
 
 // IgnoreSync makes Sync and SyncDir claim success without making anything
 // permanent, like a program that forgot to call them. A test that still passes
@@ -230,6 +234,7 @@ func (d *Disk) change(c dirChange) {
 // effect survives. Syncs call it first, because a sync that finished cannot be
 // told apart from a crash that happened to keep everything.
 func (d *Disk) crashNow() bool {
+	d.operations++
 	if d.countdown == 0 {
 		return false
 	}
