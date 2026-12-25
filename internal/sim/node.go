@@ -246,6 +246,9 @@ func (n *node) crash(how string) {
 	if !n.up {
 		return
 	}
+	if n.w.cfg.LastWords != nil {
+		n.w.cfg.LastWords(n.w.Node(n.id))
+	}
 	n.up = false
 	n.life++
 	n.rep = nil

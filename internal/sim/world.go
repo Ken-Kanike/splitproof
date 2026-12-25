@@ -53,6 +53,9 @@ type Config struct {
 	KeepRecords bool
 	// Watch, if set, is called with every record as it happens.
 	Watch func(Record)
+	// LastWords, if set, is called just before a server goes down, while its
+	// state can still be seen.
+	LastWords func(NodeView)
 }
 
 // DefaultConfig is a five-server cluster on a fast and healthy network.
@@ -208,6 +211,18 @@ func (w *World) broken(rule, format string, args ...any) {
 func (w *World) after(d Time, do func()) {
 	w.seq++
 	w.events.push(event{at: w.now + d, seq: w.seq, do: do})
+}
+
+// After schedules something outside the cluster, such as the next request of a
+// client, d from now.
+func (w *World) After(d Time, do func()) { w.after(d, do) }
+
+// NextEvent returns the time of the next event, if there is one.
+func (w *World) NextEvent() (Time, bool) {
+	if len(w.events) == 0 {
+		return 0, false
+	}
+	return w.events[0].at, true
 }
 
 // Step runs the next event. It reports false once a rule is broken, because

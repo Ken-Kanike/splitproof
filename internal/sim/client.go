@@ -63,6 +63,18 @@ func (c *Client) ID() int { return c.id }
 // Busy reports whether an operation is still running.
 func (c *Client) Busy() bool { return c.current != nil }
 
+// Pending returns the operation that is still running, marked as unknown. A
+// write may take effect before its client hears about it, and others can see
+// it from then on.
+func (c *Client) Pending() (check.Op, bool) {
+	if c.current == nil {
+		return check.Op{}, false
+	}
+	op := c.current.op
+	op.Unknown = true
+	return op, true
+}
+
 // Do starts an operation and calls done when it ends. Only one can run at a
 // time.
 func (c *Client) Do(op check.Op, done func(check.Op, Outcome)) {

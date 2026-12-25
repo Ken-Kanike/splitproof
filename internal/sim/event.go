@@ -92,9 +92,9 @@ const (
 	FaultsStopped
 )
 
-// Record is one line of a run's history. Every field except Text goes into the
-// trace hash, so two runs with equal hashes made the same decisions all the
-// way. Text only repeats in words what the other fields stand for.
+// Record is one line of a run's history. Every field except Text and Flight goes
+// into the trace hash, so two runs with equal hashes made the same decisions
+// all the way. Those two only repeat what the other fields stand for.
 type Record struct {
 	At   Time
 	Kind Kind
@@ -102,6 +102,8 @@ type Record struct {
 	Peer int // the other server, if there is one
 	A, B uint64
 	Text string
+	// Flight is the message that a Sent, Dropped or Delivered record is about.
+	Flight *Flight
 }
 
 func (r Record) String() string {

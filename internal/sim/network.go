@@ -75,7 +75,7 @@ func (w *World) send(m raft.Message) {
 		w.flight++
 		f.ID = w.flight
 		w.flights[f.ID] = f
-		w.record(Record{Kind: Sent, Node: from, Peer: to, A: f.ID, B: hashBytes(data), Text: text})
+		w.record(Record{Kind: Sent, Node: from, Peer: to, A: f.ID, B: hashBytes(data), Text: text, Flight: f})
 		w.after(f.Due-w.now, func() { w.arrive(f, data, text) })
 	}
 }
@@ -85,7 +85,7 @@ func (w *World) arrive(f *Flight, data []byte, text string) {
 	n := w.nodes[f.To-1]
 	if f.Lost != 0 || !n.up {
 		w.Stats.Dropped++
-		w.record(Record{Kind: Dropped, Node: f.From, Peer: f.To, A: f.ID, Text: text})
+		w.record(Record{Kind: Dropped, Node: f.From, Peer: f.To, A: f.ID, Text: text, Flight: f})
 		return
 	}
 	m, rest, err := raft.DecodeMessage(data)
@@ -93,7 +93,7 @@ func (w *World) arrive(f *Flight, data []byte, text string) {
 		w.violate("message encoding", "cannot decode a message of type %v: %v", f.Type, err)
 		return
 	}
-	w.record(Record{Kind: Delivered, Node: f.From, Peer: f.To, A: f.ID, Text: text})
+	w.record(Record{Kind: Delivered, Node: f.From, Peer: f.To, A: f.ID, Text: text, Flight: f})
 	n.receive(func() { n.rep.Step(m) })
 }
 
