@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Use Splitproof in your own product</title>
+  <meta name="description" content="Install Splitproof, run it as a service on three machines, connect from Go, Python, Node or curl, and use it beside the database you already have.">
+  <!-- Only files from this folder may load or run. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e6eaed">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Use Splitproof in your own product">
+  <meta property="og:description" content="Install it, run it as a service, and use it beside the database you already have.">
+  <meta property="og:image" content="https://ken-kanike.github.io/splitproof/social.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/fira-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/splitproof-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="js/theme.js"></script>
+  <script type="module" src="js/use.js"></script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to the text</a>
+
+<header class="top">
+  <a class="wordmark" href="./" aria-label="Splitproof, live demo">
+    <span class="wordmark-half">Split</span><span class="wordmark-half">proof</span>
+  </a>
+  <nav aria-label="Links">
+    <a href="./">Demo</a>
+    <a href="https://github.com/Ken-Kanike/splitproof">Source code</a>
+    <a class="nav-roomy" href="https://junaidshaikh.vercel.app">Portfolio</a>
+    <button type="button" class="theme" id="theme">Theme</button>
+  </nav>
+</header>
+
+<main id="main" class="use">
+
+  <section>
+    <h1>Use it in your own product</h1>
+    <p class="lead">Splitproof is a small service that runs next to your application, on three or five machines. It keeps the little data that must never be wrong: who is in charge, which settings apply, which job was already done. If a machine dies, the others carry on within about a second.</p>
+    <nav class="jump" aria-label="On this page">
+      <a href="#install">Install</a>
+      <a href="#connect">Connect</a>
+      <a href="#service">Run it as a service</a>
+      <a href="#beside">Beside your database</a>
+      <a href="#cases">Use cases</a>
+      <a href="#limits">Limits</a>
+    </nav>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>Everything here runs real servers: separate processes that talk over real connections and save to real files.</p>
+    <div class="use-grid">
+      <div>
+      <h3>Try three servers on your computer</h3>
+      <p>You need <a href="https://go.dev/dl/">Go 1.27</a> or later. On Windows, use WSL.</p>
+      <figure class="code">
+        <figcaption>Terminal<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>git clone https://github.com/Ken-Kanike/splitproof
+cd splitproof
+scripts/cluster.sh start
+
+bin/splitctl put city Mumbai
+scripts/cluster.sh kill-leader   # like a crash
+bin/splitctl get city            # still there</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>With Docker</h3>
+      <p>No Go needed. The data stays in named volumes.</p>
+      <figure class="code">
+        <figcaption>Terminal<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>git clone https://github.com/Ken-Kanike/splitproof
+cd splitproof
+docker compose up --build --detach --wait
+
+S=http://node1:8000,http://node2:8000,http://node3:8000
+docker compose exec node1 /bin/splitctl put -servers $S city Mumbai
+docker compose kill node3
+docker compose exec node1 /bin/splitctl get -servers $S city</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>Only the programs</h3>
+      <p>This installs the server and the command line tool. A server without partners is a cluster of its own, which is enough while you develop.</p>
+      <figure class="code">
+        <figcaption>Terminal<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>go install github.com/Ken-Kanike/splitproof/cmd/splitproof@latest
+go install github.com/Ken-Kanike/splitproof/cmd/splitctl@latest
+
+splitproof -data ./data    # and in a second terminal:
+splitctl put -servers http://127.0.0.1:8001 city Mumbai</code></pre>
+      </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="connect">
+    <h2>Connect</h2>
+    <p>The interface is plain HTTP with JSON, so any language can use it. The clients below find the leader, ask again when a server dies, and make sure that a repeated write counts only once.</p>
+    <div class="use-grid">
+      <div>
+      <h3>Python</h3>
+      <p>Copy <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/python/splitproof.py">one file</a> into your project. It needs nothing else.</p>
+      <figure class="code">
+        <figcaption>Python<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>from splitproof import Client
+
+db = Client(["http://127.0.0.1:8001",
+             "http://127.0.0.1:8002",
+             "http://127.0.0.1:8003"])
+
+db.put("city", "Mumbai")
+db.get("city")                    # "Mumbai"
+db.cas("city", "Mumbai", "Pune")  # only if it is still Mumbai</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>Node</h3>
+      <p>Copy <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/node/splitproof.mjs">one file</a>. No packages.</p>
+      <figure class="code">
+        <figcaption>JavaScript<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>import { Client } from './splitproof.mjs';
+
+const db = new Client(['http://127.0.0.1:8001',
+                       'http://127.0.0.1:8002',
+                       'http://127.0.0.1:8003']);
+
+await db.put('city', 'Mumbai');
+await db.get('city');                    // 'Mumbai'
+await db.cas('city', 'Mumbai', 'Pune');  // { swapped: true }</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>Go</h3>
+      <p>Run <code>go get github.com/Ken-Kanike/splitproof/client</code>.</p>
+      <figure class="code">
+        <figcaption>Go<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>db, err := client.New(client.Config{Servers: []string{
+    "http://127.0.0.1:8001",
+    "http://127.0.0.1:8002",
+    "http://127.0.0.1:8003",
+}})
+if err != nil {
+    return err
+}
+err = db.Put(ctx, "city", "Mumbai")
+value, found, err := db.Get(ctx, "city")</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>Anything else</h3>
+      <p>A server that does not lead answers with status 421 and names the one that does. All requests are in the <a href="https://github.com/Ken-Kanike/splitproof/blob/main/docs/OPERATIONS.md#http-api">API reference</a>.</p>
+      <figure class="code">
+        <figcaption>Terminal<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>curl -X PUT -d '{"value":"Mumbai"}' localhost:8001/v1/kv/city
+curl localhost:8001/v1/kv/city
+
+curl -d '{"expect":"Mumbai","value":"Pune"}' \
+  localhost:8001/v1/cas/city</code></pre>
+      </figure>
+      </div>
+    </div>
+    <p class="note"><strong>A write has three endings, not two.</strong> It is done, it was refused, or nobody knows because the answer never came. The clients report the third one separately. Read the key before you go on then.</p>
+  </section>
+
+  <section id="service">
+    <h2>Run it as a service</h2>
+    <p>Use three machines, or five to survive the loss of two. Each runs one server, and they need a private network between them.</p>
+    <ol class="steps">
+      <li>Build the programs once and copy them to each machine, together with the two files from <a href="https://github.com/Ken-Kanike/splitproof/tree/main/deploy"><code>deploy/</code></a>.
+      <figure class="code">
+        <figcaption>On your computer<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>CGO_ENABLED=0 GOOS=linux go build -o bin/ ./cmd/splitproof ./cmd/splitctl</code></pre>
+      </figure></li>
+      <li>Install them on each machine. In <code>/etc/splitproof.env</code>, set the number and the addresses of that machine.
+      <figure class="code">
+        <figcaption>On each machine<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>sudo useradd --system splitproof
+sudo install splitproof splitctl /usr/local/bin/
+sudo install -m 644 splitproof.env /etc/splitproof.env
+sudo install -m 644 splitproof.service /etc/systemd/system/
+sudoedit /etc/splitproof.env
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now splitproof</code></pre>
+      </figure></li>
+      <li>See who leads. Then give all three addresses to your application.
+      <figure class="code">
+        <figcaption>From any of them<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>splitctl status -servers http://10.0.0.1:8001,http://10.0.0.2:8001,http://10.0.0.3:8001</code></pre>
+      </figure></li>
+    </ol>
+    <p>Every server has <code>/healthz</code> for your supervisor and <code>/metrics</code> for Prometheus. <a href="https://github.com/Ken-Kanike/splitproof/blob/main/docs/OPERATIONS.md">Operations</a> has all settings, and what to do when a machine or a disk is lost.</p>
+    <p class="note"><strong>Is there a hosted version?</strong> No. A free host puts programs to sleep and forgets their files, and a database that forgets is worse than none. You run it on machines of your own.</p>
+  </section>
+
+  <section id="beside">
+    <h2>Beside the database you already have</h2>
+    <p>Keep your users, orders and reports where they are, in PostgreSQL, MySQL or whatever you use. Splitproof does not sit in front of that database and does not copy it. It takes over one job that is hard to get right there: letting many machines agree on something while some of them fail.</p>
+
+    <figure class="beside">
+      <svg viewBox="0 -24 720 272" role="img" aria-label="Two workers ask Splitproof whose turn it is. Worker B gets token 8 and writes to your database with it. Worker A, which froze and still has token 7, is refused by your database.">
+        <g class="b-box"><rect x="10" y="30" width="150" height="64" rx="4"/><rect x="10" y="156" width="150" height="64" rx="4"/></g>
+        <text class="b-name" x="26" y="58">Worker A</text><text class="b-soft" x="26" y="80">froze, token 7</text>
+        <text class="b-name" x="26" y="184">Worker B</text><text class="b-soft" x="26" y="206">its turn, token 8</text>
+        <circle class="fig-felt" cx="365" cy="62" r="50"/>
+        <g class="fig-plate"><circle cx="365" cy="12" r="9"/><circle cx="413" cy="46" r="9"/><circle cx="395" cy="102" r="9"/><circle cx="335" cy="102" r="9"/><circle cx="317" cy="46" r="9"/></g>
+        <text class="b-on-felt" x="365" y="60" text-anchor="middle">Splitproof</text><text class="b-on-felt b-small" x="365" y="78" text-anchor="middle">whose turn?</text>
+        <g class="b-box"><rect x="560" y="93" width="150" height="64" rx="4"/></g>
+        <text class="b-name" x="576" y="121">Your database</text><text class="b-soft" x="576" y="143">last token: 8</text>
+        <path class="b-line" d="M160 178 L318 92"/>
+        <path class="b-line b-strong" d="M160 196 C330 236 440 196 550 143"/><path class="b-tip" d="M560 138l-14 1 6 12z"/>
+        <text class="b-soft" x="330" y="236">write with token 8: accepted</text>
+        <path class="b-line b-off" d="M160 50 C250 -52 470 -52 548 84"/>
+        <path class="b-cross" d="M541 76l16 16M557 76l-16 16"/>
+        <text class="b-soft" x="536" y="42">write with token 7: refused</text>
+      </svg>
+    </figure>
+
+    <div class="use-grid">
+      <div>
+      <h3>1. Splitproof picks one worker</h3>
+      <p>Run the same worker on several machines. One gets the turn, with a number that grows each time the turn changes hands. If it dies, another takes over.</p>
+      <figure class="code">
+        <figcaption>Python<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>from lease import Lease
+
+lease = Lease(db, "report", owner="worker-b")
+
+while True:
+    if lease.hold():             # take, renew or wait
+        write_report(lease.token)
+    time.sleep(1)</code></pre>
+      </figure>
+      </div>
+      <div>
+      <h3>2. Your database checks the number</h3>
+      <p>A worker can freeze, lose its turn and wake up without knowing it. So the first statement of each transaction turns away old numbers.</p>
+      <figure class="code">
+        <figcaption>SQL<button type="button" class="copy" hidden>Copy</button></figcaption>
+        <pre tabindex="0"><code>BEGIN;
+UPDATE fences SET token = 8
+ WHERE name = 'report' AND token &lt;= 8;
+-- 0 rows changed? Then somebody newer
+-- has taken over: ROLLBACK and stop.
+
+INSERT INTO reports ...;
+COMMIT;</code></pre>
+      </figure>
+      </div>
+    </div>
+    <p>The <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/python/nightly_report.py">complete worker</a> runs with SQLite and PostgreSQL. A test on every change to the code starts two of them on three real servers, kills the one at work, and checks that the other takes over.</p>
+    <p class="note"><strong>What this does not do.</strong> It does not make your other database survive a crash. If its only machine dies, the data there is as gone as before. Replication and backups of that database are still needed.</p>
+  </section>
+
+  <section id="cases">
+    <h2>What people use such a store for</h2>
+    <ul class="cases">
+      <li><h3>One worker at a time</h3><p>Nightly reports, reminders, payouts: started on three machines, done by one. <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/python/lease.py">Example in Python</a></p></li>
+      <li><h3>Feature flags</h3><p>Switch something on in all copies of a web service within a second, without a release. <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/node/flags.mjs">Example in Node</a></p></li>
+      <li><h3>Numbers without duplicates</h3><p>Invoice or ticket numbers that many machines hand out at once. <a href="https://github.com/Ken-Kanike/splitproof/blob/main/examples/go/main.go">Example in Go</a></p></li>
+      <li><h3>Shared settings</h3><p>Limits, addresses and prices that every machine has to see alike. Write one key, read it everywhere.</p></li>
+      <li><h3>Do it only once</h3><p>Claim an order number with <code>cas(key, None, …)</code> before you act on a webhook that may arrive twice. Only one machine gets it. Note when it is done as well, so that you notice a job that never finished.</p></li>
+      <li><h3>Learning and teaching</h3><p>Follow one write from the request to the disk in code that is small enough to read. <a href="https://github.com/Ken-Kanike/splitproof/blob/main/docs/ARCHITECTURE.md">Start here</a></p></li>
+    </ul>
+  </section>
+
+  <section id="limits">
+    <h2>Limits you should know</h2>
+    <ul class="facts">
+      <li><strong>No passwords and no encryption.</strong> Keep it in a private network, such as a VPN or the internal network of your cloud. Never open its ports to the internet.</li>
+      <li><strong>Small data.</strong> Everything has to fit in the memory of each server, and a value has at most 1 MiB.</li>
+      <li><strong>One key at a time.</strong> There are no queries, no lists of keys and no transactions over several keys.</li>
+      <li><strong>No alarms and no expiry.</strong> A client has to ask again to see a change, and keys stay until somebody deletes them.</li>
+      <li><strong>A fixed set of servers.</strong> You cannot add or replace one while the cluster runs.</li>
+      <li><strong>A young project.</strong> It is tested hard, but it has no years in production behind it. If lives or money depend on it, take <a href="https://etcd.io">etcd</a> or <a href="https://www.consul.io">Consul</a>, which solve the same problem.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>© Junaid Shaikh</p>
+  <nav aria-label="More">
+    <a href="./">Live demo</a>
+    <a href="https://github.com/Ken-Kanike/splitproof">Source code on GitHub</a>
+    <a href="https://junaidshaikh.vercel.app">Portfolio</a>
+  </nav>
+</footer>
+
+<div class="visually-hidden" id="announcer" aria-live="polite"></div>
+</body>
+</html>
