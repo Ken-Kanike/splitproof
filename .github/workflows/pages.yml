@@ -1,0 +1,53 @@
+name: live page
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build the simulation as WebAssembly
+        run: scripts/build-web.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      # The finished folder works on any static web host.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: live-page
+          path: web/
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v5
+        if: ${{ !github.event.repository.private }}
+        with:
+          path: web/
+
+  # GitHub Pages is free for public repositories only, so this job waits until
+  # the repository is public. It also needs Settings > Pages > Source to be set
+  # to "GitHub Actions" once.
+  deploy:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
