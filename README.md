@@ -5,8 +5,14 @@ Five servers hold the same data and agree on every change. With two of them
 dead, the other three keep serving and lose no confirmed write.
 
 **[Live demo](https://ken-kanike.github.io/splitproof/)**: kill servers and cut
-the network in your browser. The page runs a simulated cluster with the real
-consensus code, compiled to WebAssembly, in one tab.
+the network in your browser. The page runs the real database code, compiled to
+WebAssembly, in one tab. Every election, write and check really happens; only
+the network, the disks and the clock are simulated. You can also break the code
+there on purpose and watch the checker notice.
+
+**[Use it in your own product](https://ken-kanike.github.io/splitproof/use.html)**:
+install it, run it as a service, connect from Go, Python or Node, and use it
+beside the database you already have.
 
 ![The live page after the network was cut: three servers carry on, two refuse writes](docs/images/live-page.png)
 
@@ -42,6 +48,26 @@ $ scripts/cluster.sh kill-leader
 $ bin/splitctl get city
 $ scripts/cluster.sh stop
 ```
+
+## Use it in a program
+
+```go
+db, err := client.New(client.Config{Servers: []string{"http://127.0.0.1:8001", "http://127.0.0.1:8002", "http://127.0.0.1:8003"}})
+err = db.Put(ctx, "city", "Mumbai")
+value, found, err := db.Get(ctx, "city")
+swapped, current, err := db.CompareAndSwap(ctx, "city", &value, "Pune")
+```
+
+The Go package is `github.com/Ken-Kanike/splitproof/client`. For Python and Node,
+copy one file. Everything in [examples/](examples) is tested against three real
+servers on every push, while their leader is killed:
+
+| Example | What it shows |
+|---|---|
+| [python/splitproof.py](examples/python/splitproof.py), [node/splitproof.mjs](examples/node/splitproof.mjs) | Clients without dependencies, for copying |
+| [python/nightly_report.py](examples/python/nightly_report.py) | Many workers, one at a time, beside a PostgreSQL or SQLite database that refuses a worker whose turn is over |
+| [node/flags.mjs](examples/node/flags.mjs) | Feature flags shared by all copies of a web service |
+| [go/main.go](examples/go/main.go) | Numbers without duplicates, handed out on many machines |
 
 ## How it works
 
@@ -141,7 +167,7 @@ Command: `scripts/bench.sh`. It prints the full report for your machine.
 - One group of servers holds all data. There is no sharding.
 - Operations touch one key. There are no transactions over several keys.
 - All data has to fit in memory, and a server pauses while it writes a snapshot.
-- There is no hosted multi-server cluster. The live page is a simulation.
+- There is no hosted cluster to connect to. The live page runs in your browser only.
 
 ## Documentation
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Opens the live page in a headless browser and uses it like a visitor would.
 
-It runs every guided run to its end, cuts the network, starts chaos, shares a
+It runs every guided run to its end, breaks the code in every way on offer, cuts the network, starts chaos, shares a
 run and replays it, at the size of a laptop and of a phone. It fails on any
 error or warning in the browser's console, on anything wider than the screen,
-and on any verdict other than "consistent".
+and on any verdict other than "consistent" while the code is correct.
 
     pip install playwright && playwright install chromium
     scripts/build-web.sh && scripts/check_page.py [--url URL] [--shots DIR]
@@ -22,14 +22,15 @@ from playwright.sync_api import sync_playwright
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 SIZES = {"laptop": (1366, 768, "light", False), "phone": (390, 844, "dark", True)}
 RUNS = ["leader", "split", "majority", "catchup"]
+BUGS = ["read-without-proof", "answer-before-sync", "ignore-sessions"]
 
 
-def serve():
+def serve(folder):
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=WEB))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=folder))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_port}/"
 
@@ -100,6 +101,20 @@ def check(page, name, scheme, url, shots):
         healthy(f"after guided run {run!r}")
         print(f"  {name}: guided run {run!r} finished in {len(parts)} parts")
 
+    for bug in BUGS:
+        page.click(f"[data-bug={bug}]")
+        wait(page, "document.querySelector('#trial').dataset.caught === 'true'", 120)
+        assert "on purpose" in page.inner_text("#verdict-text"), "the page calls its own trial a real bug"
+        shot(f"caught-{bug}")
+        print(f"  {name}: {bug!r} was caught after {page.inner_text('#clock')}")
+    page.click("#trial-switch")
+    page.wait_for_timeout(10000)
+    healthy("with correct code in the same trouble")
+    shot("correct-code")
+    page.click("#trial-end")
+    assert not page.is_visible("#trial"), "the trial did not end"
+    page.wait_for_timeout(1000)
+
     page.click("#cut")
     page.click("#cut-now")
     page.wait_for_timeout(3000)
@@ -132,15 +147,32 @@ def check(page, name, scheme, url, shots):
     page.goto("about:blank")
     page.goto(link[:-3])
     ready()
-    assert "damaged" in page.inner_text("#replay-text"), "a damaged link was not reported"
+    text = page.inner_text("#replay-text")
+    assert "damaged" in text, "a damaged link was not reported"
+
+    # The page about using the database, reached the way a visitor would.
+    page.click(".top a[href='use.html']")
+    page.wait_for_selector("#install")
+    page.wait_for_timeout(300)
+    assert page.get_attribute("html", "data-theme") == scheme, "the second page has another theme"
+    wide = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert wide <= 0, f"the second page is {wide}px wider than the screen"
+    page.evaluate("navigator.clipboard.writeText = (t) => { window.copied = t; return Promise.resolve(); }")
+    page.click(".code .copy")
+    assert page.evaluate("window.copied").startswith("git clone"), "the copy button copied something else"
+    for anchor in page.eval_on_selector_all("a[href^='#']", "all => all.map((a) => a.getAttribute('href'))"):
+        assert page.query_selector(anchor), f"the link {anchor} leads nowhere"
+    if shots:
+        page.screenshot(path=str(shots / f"{name}-use.png"), full_page=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", help="check this address instead of the local files")
+    parser.add_argument("--dir", type=pathlib.Path, default=WEB, help="serve this folder instead of web/")
     parser.add_argument("--shots", type=pathlib.Path, help="save screenshots to this folder")
     options = parser.parse_args()
-    url = options.url or serve()
+    url = options.url or serve(options.dir)
     if options.shots:
         options.shots.mkdir(parents=True, exist_ok=True)
 

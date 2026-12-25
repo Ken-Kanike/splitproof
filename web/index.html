@@ -30,6 +30,7 @@
   </a>
   <nav aria-label="Links">
     <a class="nav-wide" href="#how">How it works</a>
+    <a href="use.html">Use it</a>
     <a href="https://github.com/Ken-Kanike/splitproof">Source code</a>
     <a class="nav-roomy" href="https://junaidshaikh.vercel.app">Portfolio</a>
     <button type="button" class="theme" id="theme">Theme</button>
@@ -47,11 +48,17 @@
     <button type="button" class="button" id="replay-button">Skip to the end</button>
   </div>
 
+  <div class="replay trial" id="trial" hidden>
+    <p><strong id="trial-title"></strong> <span id="trial-text"></span></p>
+    <button type="button" class="button button-main" id="trial-switch">Same trouble, correct code</button>
+    <button type="button" class="button" id="trial-end">Back to normal</button>
+  </div>
+
   <section class="demo" id="demo" aria-label="Live demo">
 
     <h1 class="title">Kill a server. The&nbsp;database keeps working.</h1>
 
-    <p class="about">Splitproof is a key-value database written from scratch in Go. Here, five simulated servers run its real consensus code in one browser tab.</p>
+    <p class="about">Splitproof is a key-value database written from scratch in Go. The database in this tab is real: the elections, writes, logs and checks all happen while you watch. Only the network, the disks and the clock are simulated. <a href="#real">What is real here?</a></p>
 
     <div class="headline" id="headline" data-tone="busy">
       <h2 class="headline-title" id="headline-title">Getting five servers ready</h2>
@@ -179,6 +186,29 @@
         <span class="run-verb">Watch</span>
       </button></li>
     </ul>
+  </section>
+
+  <section class="runs" id="break" aria-labelledby="break-title">
+    <h2 id="break-title">Break the code</h2>
+    <p class="intro">A check that never finds anything proves little. So put a well-known mistake into the servers and see whether the checker notices. Then give the correct code the same trouble.</p>
+    <ul class="run-list run-list-three">
+      <li><button type="button" class="run" data-bug="read-without-proof" aria-pressed="false">
+        <span class="run-name">Trust an old leader</span>
+        <span class="run-text">A leader answers reads without asking whether it still leads.</span>
+        <span class="run-verb">Break</span>
+      </button></li>
+      <li><button type="button" class="run" data-bug="answer-before-sync" aria-pressed="false">
+        <span class="run-name">Say “saved” too early</span>
+        <span class="run-text">Servers confirm a write before it is on their disks.</span>
+        <span class="run-verb">Break</span>
+      </button></li>
+      <li><button type="button" class="run" data-bug="ignore-sessions" aria-pressed="false">
+        <span class="run-name">Forget who asked</span>
+        <span class="run-text">A write that arrives twice is also carried out twice.</span>
+        <span class="run-verb">Break</span>
+      </button></li>
+    </ul>
+    <p class="aside">It usually takes less than a minute of simulated time, and sometimes two or three. A higher speed helps.</p>
   </section>
 
   <section class="hands" aria-labelledby="hands-title">
@@ -324,11 +354,37 @@
 
     <p class="honest"><strong>What you are looking at.</strong> This is a simulation, not five real machines. Five copies of the consensus code, compiled from Go to WebAssembly, run in this one browser tab. The network between them is simulated too, and slowed down so that you can follow it. The real server runs the same consensus code over a real network.</p>
   </section>
+
+  <section class="real" id="real" aria-labelledby="real-title">
+    <h2 id="real-title">What is real, and what is simulated</h2>
+    <div class="real-grid">
+      <div>
+        <h3>Real</h3>
+        <ul class="facts">
+          <li><strong>The database.</strong> The same Go code as in the server that you can download, compiled for the browser. Nothing on the table is a recorded animation.</li>
+          <li><strong>The data.</strong> Your write goes into the leader’s log, is copied to the others, counts once three have it, and can then be read back from the stored data.</li>
+          <li><strong>The failures.</strong> A killed server loses everything in its memory. It has to rebuild its state from the files on its disk.</li>
+          <li><strong>The verdict.</strong> One checker knows only what the clients saw, others look inside the servers. They run all the time, and you can test them under <a href="#break">Break the code</a>.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Simulated</h3>
+        <ul class="facts">
+          <li><strong>The network.</strong> Messages between the servers travel through memory, slowly enough to follow. They can be late, lost or cut off.</li>
+          <li><strong>The disks.</strong> Files live in memory and forget what was not saved properly, as real disks can in a power cut.</li>
+          <li><strong>The clock.</strong> Time can be paused, stepped and repeated, which is why a link can replay a run exactly.</li>
+          <li><strong>The clients.</strong> The automatic requests come from this page, to give the servers something to do.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="real-more">Outside the browser there is nothing simulated: separate processes, real connections, real files. <a href="use.html">Run it yourself and use it in your product</a>.</p>
+  </section>
 </main>
 
 <footer class="foot">
   <p>© Junaid Shaikh</p>
   <nav aria-label="More">
+    <a href="use.html">Use it</a>
     <a href="https://github.com/Ken-Kanike/splitproof">Source code on GitHub</a>
     <a href="https://junaidshaikh.vercel.app">Portfolio</a>
   </nav>

@@ -77,7 +77,7 @@ const VERDICTS = {
   violation: 'Violation found:',
 };
 
-export function showVerdict(verdict) {
+export function showVerdict(verdict, onPurpose) {
   const box = $('verdict');
   const changed = box.dataset.status !== verdict.status;
   setAttr(box, 'data-status', verdict.status);
@@ -85,7 +85,7 @@ export function showVerdict(verdict) {
   const unknown = verdict.unknown ? `, ${verdict.unknown.toLocaleString('en')} with unknown outcome` : '';
   setText($('verdict-count'), `${plural(verdict.ops, 'operation')} checked${unknown}`);
   setText($('verdict-text'), verdict.status === 'violation'
-    ? `${verdict.detail || 'An answer does not fit any possible order of the requests.'} This is a bug: please copy the link to this run and report it.`
+    ? `${verdict.detail || 'An answer does not fit any possible order of the requests.'} ${onPurpose ? 'This is the bug that was put in on purpose.' : 'This is a bug: please copy the link to this run and report it.'}`
     : 'A checker tests every answer against what one correct database could have said.');
   if (changed && verdict.status !== 'checking') announce(VERDICTS[verdict.status].replace(':', ''), 'verdict-announcer');
 }

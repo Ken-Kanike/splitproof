@@ -22,7 +22,7 @@ export async function loadEngine(onProgress, { retry = false } = {}) {
     : await loadWasm(onProgress, retry);
 
   return {
-    create: (seed) => check(raw.create(JSON.stringify({ seed }))),
+    create: (seed, trial = {}) => check(raw.create(JSON.stringify({ seed, ...trial }))),
     load: (replay) => JSON.parse(raw.load(replay)),
     advance: (ms) => raw.advance(ms),
     step: () => JSON.parse(raw.step()),

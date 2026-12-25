@@ -11,6 +11,7 @@ import { Stage } from './js/stage.js';
 import { Logs } from './js/logs.js';
 import { ScenarioRunner } from './js/scenarios.js';
 import { describe, resetPanels, showData, showEvents, showHeadline, showRequests, showVerdict } from './js/panels.js';
+import { describeTrial, TRIALS } from './js/trials.js';
 import { $, announce, clock, setAttr, setEnabled, setText, toast } from './js/dom.js';
 
 // The canvas is redrawn every frame, but reading the state means building and
@@ -33,6 +34,7 @@ let stageVisible = true;
 let cutTrayOpen = false;
 let otherSide = new Set();
 let wasReplaying = false;
+let trialCaught = false;
 
 const stage = new Stage({
   onServer(id) {
@@ -136,7 +138,8 @@ function render() {
   stage.update(state);
   logs.update(state);
   if (!runner.running) showHeadline(describe(state));
-  showVerdict(state.verdict);
+  showVerdict(state.verdict, state.bug !== '' && !state.fixed);
+  renderTrial();
   showRequests(state.ops);
   showEvents(state.events);
   showData(state.data);
@@ -161,7 +164,8 @@ function renderControls() {
 
   const chaosLeft = Math.ceil((state.chaosUntil - state.time) / 1000);
   const chaos = state.chaosUntil > 0 && chaosLeft > 0;
-  setText($('chaos'), chaos ? `Stop chaos (${chaosLeft} s)` : 'Chaos for 30 s');
+  if (state.bug) setText($('chaos'), chaos ? 'Stop the trouble' : 'Start the trouble');
+  else setText($('chaos'), chaos ? `Stop chaos (${chaosLeft} s)` : 'Chaos for 30 s');
   setAttr($('chaos'), 'aria-pressed', chaos);
 
   const broken = isCut || state.nodes.some((n) => !n.up);
@@ -177,6 +181,28 @@ function syncSlider(input, output, value, unit) {
   if (input.dataset.dragging === 'true') return;
   if (input.valueAsNumber !== value) input.value = value;
   setText(output, `${value}${unit}`);
+}
+
+function renderTrial() {
+  const trial = describeTrial(state);
+  $('trial').hidden = trial === null;
+  for (const button of document.querySelectorAll('[data-bug]')) {
+    setAttr(button, 'aria-pressed', button.dataset.bug === state.bug && !state.fixed);
+  }
+  if (!trial) return;
+  const caught = !state.fixed && state.verdict.status === 'violation';
+  setAttr($('trial'), 'data-caught', caught);
+  setText($('trial-title'), trial.title);
+  setText($('trial-text'), trial.text);
+  setText($('trial-switch'), trial.other);
+  setEnabled($('trial-switch'), !state.replay.active);
+  setEnabled($('trial-end'), !state.replay.active);
+  if (caught && !trialCaught) {
+    // Stop here, so that the moment stays on the screen.
+    setPaused(true);
+    announce(`${trial.title} ${trial.text}`);
+  }
+  trialCaught = caught;
 }
 
 function renderReplay() {
@@ -236,6 +262,8 @@ for (const button of document.querySelectorAll('[data-run]')) {
       runner.stop();
       return;
     }
+    // The guided runs explain how correct servers behave.
+    if (state.bug) startCluster('');
     openCutTray(false);
     setPaused(false);
     stage.killedOnce = true;
@@ -246,6 +274,29 @@ for (const button of document.querySelectorAll('[data-run]')) {
 }
 
 $('run-stop').addEventListener('click', () => runner.stop());
+
+// ---- Breaking the code ------------------------------------------------------
+
+// Starts servers with a known mistake, or correct ones with the same trouble.
+// With the same seed, both runs begin alike.
+function startTrial(bug, fixed, seed) {
+  startCluster('', { seed, bug, fixed });
+  perform({ type: 'chaos' });
+  $('main').scrollIntoView({ block: 'start', behavior: stage.reducedMotion.matches ? 'auto' : 'smooth' });
+}
+
+for (const button of document.querySelectorAll('[data-bug]')) {
+  button.addEventListener('click', () => {
+    if (engine) startTrial(button.dataset.bug, false);
+  });
+}
+
+$('trial-switch').addEventListener('click', () => {
+  if (state && TRIALS[state.bug] && !state.replay.active) startTrial(state.bug, !state.fixed, state.seed);
+});
+$('trial-end').addEventListener('click', () => {
+  if (state && !state.replay.active) startCluster('');
+});
 
 // ---- Main controls ----------------------------------------------------------
 
@@ -429,12 +480,13 @@ addEventListener('themechange', () => wake());
 
 // ---- Starting ---------------------------------------------------------------
 
-function startCluster(replay) {
+function startCluster(replay, { seed, bug = '', fixed = false } = {}) {
   runner.stop('interrupted');
   openCutTray(false);
   resetPanels();
   stage.reset();
   wasReplaying = false;
+  trialCaught = false;
   $('replay').hidden = true;
 
   let replaying = false;
@@ -449,7 +501,7 @@ function startCluster(replay) {
     }
   }
   if (!replaying) {
-    engine.create(crypto.getRandomValues(new Uint32Array(1))[0]);
+    engine.create(seed ?? crypto.getRandomValues(new Uint32Array(1))[0], { bug, fixed });
     // The old link no longer describes what is on the screen.
     if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname + location.search);
   }
