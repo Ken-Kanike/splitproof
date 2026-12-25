@@ -23,16 +23,18 @@ jobs:
           go-version-file: go.mod
       - name: Build the simulation as WebAssembly
         run: scripts/build-web.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Give every file an address that changes with its content
+        run: scripts/stamp-web.sh site
       # The finished folder works on any static web host.
       - uses: actions/upload-artifact@v7
         with:
           name: live-page
-          path: web/
+          path: site/
           retention-days: 7
       - uses: actions/upload-pages-artifact@v5
         if: ${{ !github.event.repository.private }}
         with:
-          path: web/
+          path: site/
 
   # GitHub Pages is free for public repositories only, so this job waits until
   # the repository is public. It also needs Settings > Pages > Source to be set
