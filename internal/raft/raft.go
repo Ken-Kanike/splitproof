@@ -76,6 +76,11 @@ type Raft struct {
 	electionTimeout int
 	votes           map[NodeID]bool // answers received in the current election
 
+	// Leader only.
+	progress    map[NodeID]*progress
+	commitMoved bool     // followers have not been told the latest commit index
+	matches     []uint64 // scratch space for maybeCommit
+
 	// persisted is the hard state last confirmed to be on disk.
 	persisted HardState
 	outbox    []Message
@@ -123,6 +128,7 @@ func (r *Raft) hardState() HardState { return HardState{Term: r.term, Vote: r.vo
 // call Advance before it calls anything else.
 func (r *Raft) Ready() Ready {
 	r.mustBeIdle("Ready")
+	r.flush()
 	rd := Ready{
 		HardState:        r.hardState(),
 		HardStateChanged: r.hardState() != r.persisted,
@@ -148,6 +154,12 @@ func (r *Raft) Advance() {
 	r.persisted = rd.HardState
 	if n := len(rd.Entries); n > 0 {
 		r.log.stable = rd.Entries[n-1].Index
+		if r.role == Leader {
+			// The leader's own copy counts towards the majority only now that
+			// it is on disk.
+			r.progress[r.id].match = r.log.stable
+			r.maybeCommit()
+		}
 	}
 	if n := len(rd.Committed); n > 0 {
 		r.log.applied = rd.Committed[n-1].Index

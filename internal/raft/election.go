@@ -91,27 +91,6 @@ func (r *Raft) countVotes() {
 	}
 }
 
-func (r *Raft) becomeLeader() {
-	r.role = Leader
-	r.lead = r.id
-	r.votes = nil
-	r.elapsed = 0
-	r.broadcastHeartbeat()
-}
-
-func (r *Raft) broadcastHeartbeat() {
-	for _, p := range r.peers {
-		if p != r.id {
-			r.send(Message{Type: MsgHeartbeat, To: p})
-		}
-	}
-}
-
-func (r *Raft) handleHeartbeat(m Message) {
-	r.followLeader(m.From)
-	r.send(Message{Type: MsgHeartbeatResp, To: m.From})
-}
-
 // followLeader notes that a legitimate leader of our term is alive.
 func (r *Raft) followLeader(leader NodeID) {
 	if r.role == Leader {

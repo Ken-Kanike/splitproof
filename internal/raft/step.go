@@ -22,8 +22,14 @@ func (r *Raft) Step(m Message) {
 		r.handleVote(m)
 	case MsgVoteResp:
 		r.handleVoteResponse(m)
+	case MsgApp:
+		r.handleAppend(m)
+	case MsgAppResp:
+		r.handleAppendResponse(m)
 	case MsgHeartbeat:
 		r.handleHeartbeat(m)
+	case MsgHeartbeatResp:
+		r.handleHeartbeatResponse(m)
 	}
 }
 
@@ -33,6 +39,8 @@ func (r *Raft) answerStale(m Message) {
 	switch m.Type {
 	case MsgVote:
 		r.send(Message{Type: MsgVoteResp, To: m.From, Reject: true})
+	case MsgApp:
+		r.send(Message{Type: MsgAppResp, To: m.From, Reject: true})
 	case MsgHeartbeat:
 		r.send(Message{Type: MsgHeartbeatResp, To: m.From})
 	}
