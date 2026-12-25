@@ -203,11 +203,24 @@ func (d *Disk) SyncDir() error {
 	if d.ignoreSync {
 		return nil
 	}
+	d.syncNames()
+	return nil
+}
+
+func (d *Disk) syncNames() {
 	for _, c := range d.pending {
 		c.apply(d.durable)
 	}
 	d.pending = nil
-	return nil
+}
+
+// SyncAll makes everything permanent, even while IgnoreSync is on. Together the
+// two model a program that writes to disk but does not wait for it.
+func (d *Disk) SyncAll() {
+	d.syncNames()
+	for _, f := range d.files {
+		f.sync()
+	}
 }
 
 func (d *Disk) lookup(op, name string) (*inode, error) {

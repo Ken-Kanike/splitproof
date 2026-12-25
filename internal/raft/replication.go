@@ -162,7 +162,7 @@ func (r *Raft) maybeCommit() {
 	}
 	slices.Sort(r.scratch)
 	index := r.scratch[len(r.scratch)-r.quorum()]
-	if index <= r.log.committed || !r.log.matches(index, r.term) {
+	if index <= r.log.committed || !r.log.matches(index, r.term) && !r.cfg.Sabotage.CommitOldTerms {
 		return
 	}
 	r.log.commitTo(index)

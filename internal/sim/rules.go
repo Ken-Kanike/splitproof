@@ -77,13 +77,13 @@ func (r *rules) appended(w *World, id int, es []raft.Entry) {
 	for _, e := range es {
 		prev, ok := m.term(e.Index - 1)
 		if !ok {
-			w.violate("log matching", "server %d wrote entry %d but its log covers %d to %d", id, e.Index, m.base.index, m.last())
+			w.broken("log matching", "server %d wrote entry %d but its log covers %d to %d", id, e.Index, m.base.index, m.last())
 			return
 		}
 		pos := position{e.Index, e.Term}
 		now := written{contentOf(e), prev}
 		if before, seen := r.entries[pos]; seen && before != now {
-			w.violate("log matching", "server %d wrote an entry at index %d, term %d that differs from the one written there before", id, e.Index, e.Term)
+			w.broken("log matching", "server %d wrote an entry at index %d, term %d that differs from the one written there before", id, e.Index, e.Term)
 			return
 		}
 		r.entries[pos] = now
@@ -95,7 +95,7 @@ func (r *rules) appended(w *World, id int, es []raft.Entry) {
 // entry committed before its term.
 func (r *rules) leader(w *World, id int, term uint64) {
 	if other, ok := r.leaders[term]; ok && other != id {
-		w.violate("one leader per term", "servers %d and %d both lead term %d", other, id, term)
+		w.broken("one leader per term", "servers %d and %d both lead term %d", other, id, term)
 		return
 	}
 	r.leaders[term] = id
@@ -108,7 +108,7 @@ func (r *rules) leader(w *World, id int, term uint64) {
 			continue
 		}
 		if t, ok := m.term(index); !ok || t != c.term {
-			w.violate("leader completeness", "server %d leads term %d without entry %d (term %d), which was committed in term %d",
+			w.broken("leader completeness", "server %d leads term %d without entry %d (term %d), which was committed in term %d",
 				id, term, index, c.term, c.during)
 			return
 		}
@@ -120,7 +120,7 @@ func (r *rules) leader(w *World, id int, term uint64) {
 func (r *rules) applied(w *World, id int, e raft.Entry) {
 	m := &r.mirrors[id-1]
 	if e.Index != m.applied+1 {
-		w.violate("applied in order", "server %d applied entry %d after entry %d", id, e.Index, m.applied)
+		w.broken("applied in order", "server %d applied entry %d after entry %d", id, e.Index, m.applied)
 		return
 	}
 	m.applied = e.Index
@@ -141,7 +141,7 @@ func (r *rules) applied(w *World, id int, e raft.Entry) {
 		return
 	}
 	if c := r.committed[e.Index-1]; c.term != e.Term || c.content != content {
-		w.violate("same entry everywhere", "server %d applied an entry of term %d at index %d, where another server applied one of term %d",
+		w.broken("same entry everywhere", "server %d applied an entry of term %d at index %d, where another server applied one of term %d",
 			id, e.Term, e.Index, c.term)
 	}
 }
@@ -156,12 +156,12 @@ func (r *rules) installed(w *World, id int, s raft.Snapshot) {
 // state.
 func (r *rules) snapshot(w *World, id int, s raft.Snapshot) {
 	if s.Index > uint64(len(r.committed)) {
-		w.violate("same state everywhere", "server %d has a snapshot up to entry %d, but only %d are committed", id, s.Index, len(r.committed))
+		w.broken("same state everywhere", "server %d has a snapshot up to entry %d, but only %d are committed", id, s.Index, len(r.committed))
 		return
 	}
 	h := hashBytes(s.Data)
 	if before, seen := r.snapshots[s.Index]; seen && before != h {
-		w.violate("same state everywhere", "server %d has a different state after entry %d than another server had", id, s.Index)
+		w.broken("same state everywhere", "server %d has a different state after entry %d than another server had", id, s.Index)
 	}
 	r.snapshots[s.Index] = h
 }
@@ -171,7 +171,7 @@ func (r *rules) snapshot(w *World, id int, s raft.Snapshot) {
 func (r *rules) confirmed(w *World, client int, index uint64, c kv.Command) {
 	e := raft.Entry{Type: raft.EntryNormal, Data: c.Encode()}
 	if index == 0 || index > uint64(len(r.committed)) || r.committed[index-1].content != contentOf(e) {
-		w.violate("confirmed writes are kept", "client %d was told that %q is entry %d, but it is not", client, describeCommand(c), index)
+		w.broken("confirmed writes are kept", "client %d was told that %q is entry %d, but it is not", client, describeCommand(c), index)
 	}
 }
 
@@ -181,7 +181,7 @@ func (r *rules) watchRead(n *node, done func(reply)) func(reply) {
 	need := uint64(len(r.committed))
 	return func(a reply) {
 		if has := r.mirrors[n.id-1].applied; a.Err == nil && has < need {
-			n.w.violate("reads are current", "server %d answered a read from its state after entry %d, but entry %d was committed before the read arrived", n.id, has, need)
+			n.w.broken("reads are current", "server %d answered a read from its state after entry %d, but entry %d was committed before the read arrived", n.id, has, need)
 		}
 		done(a)
 	}
@@ -194,7 +194,7 @@ func (r *rules) recovered(w *World, id int, rep *replica.Replica) {
 	m := mirror{applied: s.Snapshot}
 	if s.Snapshot > 0 {
 		if s.Snapshot > uint64(len(r.committed)) {
-			w.violate("recovery", "server %d restarted from a snapshot of entries that were never committed", id)
+			w.broken("recovery", "server %d restarted from a snapshot of entries that were never committed", id)
 			return
 		}
 		m.base = position{s.Snapshot, r.committed[s.Snapshot-1].term}
@@ -206,7 +206,7 @@ func (r *rules) recovered(w *World, id int, rep *replica.Replica) {
 		prev, _ := m.term(e.Index - 1)
 		now := written{contentOf(e), prev}
 		if before, seen := r.entries[pos]; seen && before != now {
-			w.violate("recovery", "server %d read back entry %d (term %d) with different content", id, e.Index, e.Term)
+			w.broken("recovery", "server %d read back entry %d (term %d) with different content", id, e.Index, e.Term)
 			return
 		}
 		r.entries[pos] = now

@@ -42,6 +42,12 @@ type Config struct {
 	// thousandths.
 	ClockDrift int
 
+	// Bug is a mistake to switch on, to prove that it is caught.
+	Bug Bug
+
+	// ClientsOnly switches off the rules that look inside the servers.
+	ClientsOnly bool
+
 	// KeepRecords keeps the full history for printing. The trace hash covers
 	// it either way.
 	KeepRecords bool
@@ -188,6 +194,13 @@ func (w *World) notice(m moment, id int) {
 func (w *World) violate(rule, format string, args ...any) {
 	if w.violation == nil {
 		w.violation = &Violation{At: w.now, Rule: rule, Text: fmt.Sprintf(format, args...)}
+	}
+}
+
+// broken reports a violation that only an observer inside the servers can see.
+func (w *World) broken(rule, format string, args ...any) {
+	if !w.cfg.ClientsOnly {
+		w.violate(rule, format, args...)
 	}
 }
 

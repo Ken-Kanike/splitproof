@@ -10,6 +10,11 @@ import (
 
 // Options changes how a seed is run without changing what happens in it.
 type Options struct {
+	// Bug is a mistake to switch on.
+	Bug Bug
+	// ClientsOnly ignores what the servers do and judges a run only by what
+	// the clients saw.
+	ClientsOnly bool
 	// KeepRecords keeps the full history, for a timeline.
 	KeepRecords bool
 }
@@ -40,6 +45,8 @@ const recoveryLimit = 10 * Second
 func Run(seed uint64, opts Options) Result {
 	s := newScenario(seed)
 	s.config.KeepRecords = opts.KeepRecords
+	s.config.Bug = opts.Bug
+	s.config.ClientsOnly = opts.ClientsOnly
 	w := New(s.config)
 	w.run(s)
 
@@ -120,7 +127,7 @@ func (w *World) compareStates() {
 	want := w.rules.replay().Snapshot()
 	for _, n := range w.nodes {
 		if !bytes.Equal(n.rep.Machine().Snapshot(), want) {
-			w.violate("same state everywhere", "server %d ended with a state that does not match the committed history", n.id)
+			w.broken("same state everywhere", "server %d ended with a state that does not match the committed history", n.id)
 			return
 		}
 	}

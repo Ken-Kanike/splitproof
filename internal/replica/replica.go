@@ -45,6 +45,17 @@ type Config struct {
 	SegmentBytes int64
 	// Hooks let tests watch what happens inside.
 	Hooks Hooks
+	// Sabotage switches on known bugs. Only tests may set it.
+	Sabotage Sabotage
+}
+
+// Sabotage switches on mistakes, to prove that the simulator catches them. See
+// also raft.Sabotage.
+type Sabotage struct {
+	// ForgetVote drops the recorded vote at every restart.
+	ForgetVote bool
+	// IgnoreSessions applies every copy of a retried write.
+	IgnoreSessions bool
 }
 
 // Hooks are called as things happen. Any of them may be nil.
@@ -126,7 +137,11 @@ func Open(cfg Config) (*Replica, error) {
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
+	if cfg.Sabotage.ForgetVote {
+		state.HardState.Vote = raft.None
+	}
 	machine := kv.New()
+	machine.IgnoreSessions = cfg.Sabotage.IgnoreSessions
 	if snap.Index > 0 {
 		if err := machine.Restore(snap.Data); err != nil {
 			return nil, errors.Join(err, log.Close())

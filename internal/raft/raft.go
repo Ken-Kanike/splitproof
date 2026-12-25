@@ -36,6 +36,9 @@ type Config struct {
 	// can make every "random" decision repeatable.
 	Rand func(n int) int
 
+	// Sabotage switches on known bugs. Only tests may set it.
+	Sabotage Sabotage
+
 	// State recovered from disk. Entries follow Snapshot, or start at index 1
 	// if there is none.
 	HardState HardState

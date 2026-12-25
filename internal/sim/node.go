@@ -75,6 +75,14 @@ func (n *node) start() {
 			MaxUncommitted:       1000,
 			SnapshotRetryTicks:   4 * n.w.cfg.ElectionTicks,
 			Rand:                 n.rand.Intn,
+			Sabotage: raft.Sabotage{
+				CommitOldTerms:   n.w.cfg.Bug == CommitOldTerms,
+				ReadWithoutProof: n.w.cfg.Bug == ReadWithoutProof,
+			},
+		},
+		Sabotage: replica.Sabotage{
+			ForgetVote:     n.w.cfg.Bug == ForgetVote,
+			IgnoreSessions: n.w.cfg.Bug == IgnoreSessions,
 		},
 		FS:            n.disk,
 		SnapshotEvery: n.w.cfg.SnapshotEvery,
@@ -156,6 +164,8 @@ func (n *node) work() {
 		n.observe()
 	}
 	before := n.disk.Operations()
+	hasty := n.w.cfg.Bug == AnswerBeforeSync
+	n.disk.IgnoreSync(hasty)
 	out, err := n.rep.Flush()
 	if err != nil {
 		if !n.disk.Crashed() {
@@ -174,8 +184,15 @@ func (n *node) work() {
 	if n.disk.Operations() > before {
 		pause = n.rand.Between(n.w.cfg.DiskMin, n.w.cfg.DiskMax) * Time(n.slowness)
 	}
+	if hasty {
+		n.release(out)
+		out = replica.Output{}
+	}
 	n.w.after(pause, func() {
 		if n.life == life && n.up {
+			if hasty {
+				n.disk.SyncAll()
+			}
 			n.busy = false
 			n.release(out)
 			n.wake()

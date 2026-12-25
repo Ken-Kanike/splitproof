@@ -56,6 +56,9 @@ func (r *Raft) confirmedReads() []uint64 {
 	}
 	slices.Sort(r.scratch)
 	confirmed := r.scratch[len(r.scratch)-r.quorum()]
+	if r.cfg.Sabotage.ReadWithoutProof {
+		confirmed = r.readRound
+	}
 
 	var ids []uint64
 	for len(r.reads) > 0 && r.reads[0].round <= confirmed && r.reads[0].index <= r.log.committed {

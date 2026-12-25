@@ -60,6 +60,10 @@ type Result struct {
 type Machine struct {
 	data     map[string]string
 	sessions *sessions
+
+	// IgnoreSessions applies every copy of a retried write. It exists to prove
+	// that the simulator notices, and must be false everywhere else.
+	IgnoreSessions bool
 }
 
 // New returns an empty store.
@@ -83,7 +87,7 @@ func (m *Machine) Apply(index uint64, data []byte) Result {
 		m.sessions.add(&session{id: index})
 		return Result{Session: index}
 	}
-	if c.Session == 0 {
+	if c.Session == 0 || m.IgnoreSessions {
 		return m.execute(c)
 	}
 	s := m.sessions.use(c.Session)

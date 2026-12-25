@@ -34,9 +34,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		verbose = flags.Bool("v", false, "with -seed: print the full timeline")
 		all     = flags.Bool("heartbeats", false, "with -v: include heartbeats")
 		hashes  = flags.Bool("hashes", false, "with -count: print the trace hash of every seed")
+		bugName = flags.String("bug", "none", "switch on a known bug, to see it being caught")
 		dir     = flags.String("failures", "", "with -count: write a timeline of every failing seed to this directory")
 	)
 	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	bug, err := sim.ParseBug(*bugName)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	switch {
@@ -44,14 +50,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "unexpected argument %q\n", flags.Arg(0))
 		return 2
 	case *count > 0:
-		return sweep(*from, *count, max(1, *workers), *hashes, *dir, stdout, stderr)
+		return sweep(*from, *count, max(1, *workers), bug, *hashes, *dir, stdout, stderr)
 	}
-	return one(*seed, *verbose, *all, stdout)
+	return one(*seed, bug, *verbose, *all, stdout)
 }
 
 // one runs a single seed.
-func one(seed uint64, verbose, all bool, out io.Writer) int {
-	res := sim.Run(seed, sim.Options{KeepRecords: verbose})
+func one(seed uint64, bug sim.Bug, verbose, all bool, out io.Writer) int {
+	res := sim.Run(seed, sim.Options{Bug: bug, KeepRecords: verbose})
 	if verbose {
 		fmt.Fprint(out, sim.Timeline(res.Records, all), "\n")
 	}
@@ -59,7 +65,7 @@ func one(seed uint64, verbose, all bool, out io.Writer) int {
 	fmt.Fprintf(out, "trace hash %016x\n", res.Hash)
 	switch {
 	case res.Violation != nil:
-		fmt.Fprint(out, "\n", failure(res))
+		fmt.Fprint(out, "\n", failure(res, bug))
 		return 1
 	case res.Inconclusive:
 		fmt.Fprintln(out, "\nINCONCLUSIVE: the linearizability check ran out of steps")
@@ -71,7 +77,7 @@ func one(seed uint64, verbose, all bool, out io.Writer) int {
 
 // sweep runs many seeds. Results are reported in seed order, whatever order
 // they finish in, so the output is the same every time.
-func sweep(from, count uint64, workers int, hashes bool, dir string, stdout, stderr io.Writer) int {
+func sweep(from, count uint64, workers int, bug sim.Bug, hashes bool, dir string, stdout, stderr io.Writer) int {
 	started := time.Now()
 	seeds := make(chan uint64)
 	results := make(chan sim.Result, workers)
@@ -79,7 +85,7 @@ func sweep(from, count uint64, workers int, hashes bool, dir string, stdout, std
 	for range workers {
 		wg.Go(func() {
 			for seed := range seeds {
-				results <- sim.Run(seed, sim.Options{})
+				results <- sim.Run(seed, sim.Options{Bug: bug})
 			}
 		})
 	}
@@ -118,9 +124,9 @@ func sweep(from, count uint64, workers int, hashes bool, dir string, stdout, std
 			}
 			if res.Violation != nil {
 				failed++
-				fmt.Fprint(stdout, failure(res), "\n")
+				fmt.Fprint(stdout, failure(res, bug), "\n")
 				if dir != "" {
-					if err := save(dir, res.Seed); err != nil {
+					if err := save(dir, res.Seed, bug); err != nil {
 						fmt.Fprintln(stderr, "cannot save the timeline:", err)
 					}
 				}
@@ -144,7 +150,7 @@ func sweep(from, count uint64, workers int, hashes bool, dir string, stdout, std
 
 // save runs a failing seed again, this time keeping its history. That works
 // because the same seed always gives the same run.
-func save(dir string, seed uint64) error {
+func save(dir string, seed uint64, bug sim.Bug) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -152,16 +158,19 @@ func save(dir string, seed uint64) error {
 	if err != nil {
 		return err
 	}
-	one(seed, true, false, f)
+	one(seed, bug, true, false, f)
 	return f.Close()
 }
 
-func failure(res sim.Result) string {
+func failure(res sim.Result, bug sim.Bug) string {
 	s := fmt.Sprintf("seed %d: VIOLATION of %q\n  at %v: %s\n", res.Seed, res.Violation.Rule, res.Violation.At, res.Violation.Text)
 	if res.Explanation != "" {
 		s += "\n" + res.Explanation + "\n"
 	}
 	s += fmt.Sprintf("  replay: go run ./cmd/splitsim -seed %d -v", res.Seed)
+	if bug != sim.NoBug {
+		s += fmt.Sprintf(" -bug %v", bug)
+	}
 	return s + "\n"
 }
 
