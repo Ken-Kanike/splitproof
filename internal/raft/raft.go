@@ -70,16 +70,17 @@ type Raft struct {
 	lead NodeID
 	log  raftLog
 
-	// elapsed counts ticks since the last heartbeat sent (leader) or the last
+	// elapsed counts ticks since the last majority check (leader) or the last
 	// sign of a leader (everyone else).
 	elapsed         int
 	electionTimeout int
 	votes           map[NodeID]bool // answers received in the current election
 
 	// Leader only.
-	progress    map[NodeID]*progress
-	commitMoved bool     // followers have not been told the latest commit index
-	matches     []uint64 // scratch space for maybeCommit
+	progress       map[NodeID]*progress
+	sinceHeartbeat int
+	commitMoved    bool     // followers have not been told the latest commit index
+	matches        []uint64 // scratch space for maybeCommit
 
 	// persisted is the hard state last confirmed to be on disk.
 	persisted HardState

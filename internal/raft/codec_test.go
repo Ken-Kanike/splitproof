@@ -8,6 +8,8 @@ import (
 
 func sampleMessages() []Message {
 	return []Message{
+		{Type: MsgPreVote, From: 1, To: 2, Term: 7, Index: 12, LogTerm: 6},
+		{Type: MsgPreVoteResp, From: 2, To: 1, Term: 7},
 		{Type: MsgVote, From: 1, To: 2, Term: 7, Index: 12, LogTerm: 6},
 		{Type: MsgVoteResp, From: 2, To: 1, Term: 7, Reject: true},
 		{Type: MsgApp, From: 1, To: 3, Term: 1 << 40, Index: 9, LogTerm: 2, Commit: 8, Entries: []Entry{

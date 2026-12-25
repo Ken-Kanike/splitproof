@@ -13,6 +13,9 @@ type Role uint8
 
 const (
 	Follower Role = iota
+	// PreCandidate is asking whether an election could succeed, without
+	// starting one.
+	PreCandidate
 	Candidate
 	Leader
 )
@@ -21,6 +24,8 @@ func (r Role) String() string {
 	switch r {
 	case Follower:
 		return "follower"
+	case PreCandidate:
+		return "precandidate"
 	case Candidate:
 		return "candidate"
 	case Leader:
@@ -80,7 +85,9 @@ type Snapshot struct {
 type MessageType uint8
 
 const (
-	MsgVote MessageType = iota + 1
+	MsgPreVote MessageType = iota + 1
+	MsgPreVoteResp
+	MsgVote
 	MsgVoteResp
 	MsgApp
 	MsgAppResp
@@ -91,6 +98,10 @@ const (
 
 func (t MessageType) String() string {
 	switch t {
+	case MsgPreVote:
+		return "PreVote"
+	case MsgPreVoteResp:
+		return "PreVoteResp"
 	case MsgVote:
 		return "Vote"
 	case MsgVoteResp:
@@ -113,6 +124,8 @@ type Message struct {
 	Type MessageType
 	From NodeID
 	To   NodeID
+	// Term is the sender's term, except in a pre-vote request and its granted
+	// answer. There it is the term the sender would move to.
 	Term uint64
 
 	// Index and LogTerm describe a log position. In a vote request it is the

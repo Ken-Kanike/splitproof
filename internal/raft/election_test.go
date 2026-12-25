@@ -138,3 +138,90 @@ func TestDeposedLeaderFollowsTheNewOneWhenItReturns(t *testing.T) {
 		t.Fatalf("leaders after healing: %v, want exactly one", got)
 	}
 }
+
+func TestReturningNodeDoesNotDisturbAHealthyLeader(t *testing.T) {
+	c := newCluster(t, 5)
+	lead := c.elect(1)
+	term := lead.term
+	c.isolate(5)
+	c.tick(300)
+	if got := c.nodes[5].term; got != term {
+		t.Fatalf("the isolated node moved to term %d by itself, want it to stay at %d", got, term)
+	}
+	c.heal()
+	c.tick(100)
+	if lead.role != Leader || lead.term != term {
+		t.Fatalf("leader after the return: %+v, want it unchanged in term %d", lead.Status(), term)
+	}
+}
+
+func TestNodesThatHearALeaderIgnoreElections(t *testing.T) {
+	c := newCluster(t, 3)
+	c.elect(1)
+	r := c.nodes[2]
+	for _, kind := range []MessageType{MsgPreVote, MsgVote} {
+		r.Step(Message{Type: kind, From: 3, To: 2, Term: r.term + 1, Index: 99, LogTerm: 99})
+		if msgs := drain(r); len(msgs) != 0 || r.term != 1 {
+			t.Errorf("%v: answered %v and moved to term %d, want no reaction", kind, msgs, r.term)
+		}
+	}
+}
+
+func TestPreVoteRules(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		term, index, last uint64
+		want              bool
+	}{
+		{"next term, equal log", 6, 2, 2, true},
+		{"next term, shorter log", 6, 1, 2, false},
+		{"our own term", 5, 9, 9, false},
+	} {
+		cfg := testConfig(1, 1, 2, 3)
+		cfg.HardState = HardState{Term: 5, Vote: 3}
+		cfg.Entries = entriesOf(1, 2)
+		r, err := New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Step(Message{Type: MsgPreVote, From: 2, To: 1, Term: tc.term, Index: tc.index, LogTerm: tc.last})
+		rd := r.Ready()
+		if len(rd.Messages) != 1 || rd.Messages[0].Reject == tc.want {
+			t.Errorf("%s: answer %+v, want granted=%v", tc.name, rd.Messages, tc.want)
+		}
+		if rd.HardStateChanged {
+			t.Errorf("%s: a pre-vote changed the hard state to %+v", tc.name, rd.HardState)
+		}
+	}
+}
+
+func TestLeaderWithoutAMajorityStepsDown(t *testing.T) {
+	c := newCluster(t, 5)
+	lead := c.elect(1)
+	c.isolate(4)
+	c.isolate(5)
+	c.tick(100)
+	if lead.role != Leader {
+		t.Fatal("the leader stepped down although it reaches three of five nodes")
+	}
+	c.isolate(3)
+	c.tick(20) // two checks: the first may still count older answers
+	if lead.role == Leader {
+		t.Fatal("the leader kept its role although it reaches only two of five nodes")
+	}
+}
+
+func TestStaleLeaderIsToldToStepDown(t *testing.T) {
+	c := newCluster(t, 3)
+	lead := c.elect(1)
+	// Node 3 somehow reached a newer term without winning. The others still
+	// hear from node 1, so node 3 cannot win a vote.
+	c.nodes[3].becomeFollower(9, None)
+	c.tick(100)
+	if lead.term < 9 {
+		t.Fatalf("node 1 is still in term %d, so node 3 can never rejoin", lead.term)
+	}
+	if got := c.leaders(); len(got) != 1 {
+		t.Fatalf("leaders: %v, want exactly one", got)
+	}
+}

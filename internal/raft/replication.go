@@ -34,6 +34,7 @@ func (r *Raft) becomeLeader() {
 	r.lead = r.id
 	r.votes = nil
 	r.elapsed = 0
+	r.sinceHeartbeat = 0
 	r.progress = make(map[NodeID]*progress, len(r.peers))
 	for _, p := range r.peers {
 		r.progress[p] = &progress{next: r.log.lastIndex() + 1}
@@ -114,6 +115,7 @@ func (r *Raft) handleAppendResponse(m Message) {
 		return
 	}
 	p := r.progress[m.From]
+	p.answered = true
 	switch {
 	case !m.Reject:
 		if !p.streaming && m.Index >= p.match {
@@ -179,6 +181,7 @@ func (r *Raft) handleHeartbeatResponse(m Message) {
 		return
 	}
 	p := r.progress[m.From]
+	p.answered = true
 	p.waiting = false
 	if len(p.inflight) >= r.cfg.MaxInflight {
 		// The whole window may have been lost. Free one slot to find out.

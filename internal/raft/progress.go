@@ -5,6 +5,10 @@ type progress struct {
 	match uint64 // last entry known to be on that node's disk
 	next  uint64 // next entry to send
 
+	// answered is set when the node replies to anything, and cleared at every
+	// majority check.
+	answered bool
+
 	// A follower is probed until the leader knows where its log and ours
 	// agree. After that, appends are streamed without waiting for answers.
 	streaming bool
@@ -16,11 +20,11 @@ type progress struct {
 }
 
 func (p *progress) probe(next uint64) {
-	*p = progress{match: p.match, next: next}
+	*p = progress{match: p.match, next: next, answered: p.answered}
 }
 
 func (p *progress) stream() {
-	*p = progress{match: p.match, next: p.match + 1, streaming: true}
+	*p = progress{match: p.match, next: p.match + 1, answered: p.answered, streaming: true}
 }
 
 func (p *progress) blocked(maxInflight int) bool {

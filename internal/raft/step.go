@@ -9,6 +9,14 @@ func (r *Raft) Step(m Message) {
 		return
 	}
 	switch {
+	case m.Type == MsgPreVote:
+		r.handlePreVote(m)
+		return
+	case m.Type == MsgPreVoteResp:
+		r.handlePreVoteResponse(m)
+		return
+	case m.Type == MsgVote && m.Term > r.term && r.hearsLeader():
+		return
 	case m.Term > r.term:
 		// Someone has moved on to a newer term, so whatever we were doing is
 		// out of date.
@@ -34,7 +42,9 @@ func (r *Raft) Step(m Message) {
 }
 
 // answerStale replies to a request from an old term, so that its sender learns
-// the current one. Old answers need no reply.
+// the current one. This matters most for a leader: nodes that still hear from
+// it refuse to join a new election, so telling it to step down may be the only
+// way for a node with a newer term to rejoin. Old answers need no reply.
 func (r *Raft) answerStale(m Message) {
 	switch m.Type {
 	case MsgVote:
@@ -47,8 +57,10 @@ func (r *Raft) answerStale(m Message) {
 }
 
 // send queues a message from this node in its current term.
-func (r *Raft) send(m Message) {
+func (r *Raft) send(m Message) { r.sendTerm(r.term, m) }
+
+func (r *Raft) sendTerm(term uint64, m Message) {
 	m.From = r.id
-	m.Term = r.term
+	m.Term = term
 	r.outbox = append(r.outbox, m)
 }
