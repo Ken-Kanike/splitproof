@@ -14,6 +14,7 @@ import (
 	"fmt"
 
 	"github.com/Ken-Kanike/splitproof/internal/check"
+	"github.com/Ken-Kanike/splitproof/internal/kv"
 	"github.com/Ken-Kanike/splitproof/internal/raft"
 	"github.com/Ken-Kanike/splitproof/internal/replica"
 )
@@ -305,6 +306,16 @@ func (w *World) Leader() int {
 		}
 	}
 	return best
+}
+
+// Peek returns the newest value of a key that the leader knows, without asking
+// anyone. It is for choosing what to do next, not for checking.
+func (w *World) Peek(key string) kv.Value {
+	id := w.Leader()
+	if id == 0 {
+		return kv.Value{}
+	}
+	return w.nodes[id-1].rep.Machine().Get(key)
 }
 
 // Available reports whether some server and a majority can talk to each other.

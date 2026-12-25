@@ -60,6 +60,7 @@ func network(delay, loss int) sim.Network {
 // Cluster is one run.
 type Cluster struct {
 	seed  uint32
+	trial trial
 	world *sim.World
 	// remainder is the part of a microsecond that Advance was asked for and
 	// could not yet give, because simulated time is a whole number.
@@ -90,15 +91,42 @@ type Cluster struct {
 	stepText  string
 }
 
-// New starts a fresh cluster.
-func New(seed uint32) *Cluster { return newCluster(seed, sim.NoBug) }
+// trial names a known bug and the trouble that goes with it. With fixed set,
+// the trouble is the same and the code is correct, for comparison.
+type trial struct {
+	bug   sim.Bug
+	fixed bool
+}
 
-// newCluster can switch on a known bug, for tests of the verdict.
-func newCluster(seed uint32, bug sim.Bug) *Cluster {
-	c := &Cluster{seed: seed, delay: defaultDelay, record: recording{seed: seed}}
+// Breakable lists the bugs that show within a minute or two at the speed of
+// the page. The other known bugs need thousands of runs, see package sim.
+var Breakable = []sim.Bug{sim.IgnoreSessions, sim.ReadWithoutProof, sim.AnswerBeforeSync}
+
+// New starts a fresh cluster.
+func New(seed uint32) *Cluster { return newCluster(seed, trial{}) }
+
+// NewTrial starts a cluster whose servers have a known bug, so that a visitor
+// can watch the checkers find it. With fixed set the servers are correct, and
+// everything that is done to them stays the same.
+func NewTrial(seed uint32, bug string, fixed bool) (*Cluster, error) {
+	b, err := sim.ParseBug(bug)
+	if err != nil || !slices.Contains(Breakable, b) {
+		return nil, refusef("There is no bug called %q here.", bug)
+	}
+	return newCluster(seed, trial{b, fixed}), nil
+}
+
+func newCluster(seed uint32, tr trial) *Cluster {
+	c := &Cluster{seed: seed, delay: defaultDelay, trial: tr, record: recording{seed: seed, trial: tr}}
 	cfg := config(seed)
 	cfg.Watch = c.watch
-	cfg.Bug = bug
+	if !tr.fixed {
+		cfg.Bug = tr.bug
+	}
+	if tr.bug == sim.AnswerBeforeSync {
+		// A slow disk leaves more time between the answer and the sync.
+		cfg.DiskMin, cfg.DiskMax = 1000*sim.Millisecond, 1300*sim.Millisecond
+	}
 	cfg.LastWords = func(v sim.NodeView) { c.views[v.ID-1] = describeNode(v) }
 	c.world = sim.New(cfg)
 	// These choices must not depend on how the servers use their randomness.
@@ -116,7 +144,7 @@ func Load(text string) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := New(r.seed)
+	c := newCluster(r.seed, r.trial)
 	c.replay = &r
 	c.runReplay(0)
 	return c, nil
@@ -336,6 +364,10 @@ func (c *Cluster) setNetwork() {
 // write takes four trips over the network, so it has to grow with the delay.
 func (c *Cluster) patience() (timeout, giveUp sim.Time) {
 	timeout = 700*sim.Millisecond + 6*sim.Time(c.delay)*sim.Millisecond
+	if c.trial.bug == sim.IgnoreSessions {
+		// Stubborn clients outlive an election, and then they notice more.
+		return timeout, 12 * timeout
+	}
 	return timeout, 5 * timeout
 }
 
@@ -439,11 +471,16 @@ func (c *Cluster) watch(r sim.Record) {
 		c.event("restart", "Server %d is back, with %d entries on its disk", r.Node, r.A)
 	case sim.Installed:
 		c.event("info", "Server %d was too far behind and received a full copy up to entry %d", r.Node, r.A)
+	case sim.Paused:
+		c.event("crash", "Server %d freezes for %d seconds and does not notice", r.Node, sim.Time(r.A)/sim.Second)
 	case sim.LinkCut:
 		c.event("network", "The network was cut: servers %s on one side, %s on the other", names(c.side), names(others(c.side)))
 	case sim.LinkHealed:
 		c.event("network", "The network is whole again")
 	case sim.Committed:
+		if c.chaos.ambush {
+			c.chaos.spring(r.A)
+		}
 		c.stepText = fmt.Sprintf("Entry %d is on a majority and therefore safe", r.A)
 	case sim.Delivered:
 		c.stepText = describeDelivery(r.Flight)

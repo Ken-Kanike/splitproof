@@ -20,6 +20,8 @@ const (
 type State struct {
 	Time       float64   `json:"time"`
 	Seed       uint32    `json:"seed"`
+	Bug        string    `json:"bug"`   // the bug on trial, or ""
+	Fixed      bool      `json:"fixed"` // the trouble for that bug, with correct code
 	Nodes      []Node    `json:"nodes"`
 	Messages   []Message `json:"messages"`
 	Side       []int     `json:"side"`
@@ -124,6 +126,9 @@ func (c *Cluster) State() State {
 		Data:      []Pair{},
 		Replay:    Replay{Matched: c.matched},
 		Confirmed: c.confirmed,
+	}
+	if c.trial.bug != sim.NoBug {
+		s.Bug, s.Fixed = c.trial.bug.String(), c.trial.fixed
 	}
 	if c.chaos.until > 0 {
 		s.ChaosUntil = millis(c.chaos.until)

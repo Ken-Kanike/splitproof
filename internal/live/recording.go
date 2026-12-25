@@ -15,6 +15,7 @@ import (
 // seed.
 type recording struct {
 	seed    uint32
+	trial   trial
 	actions []timedAction
 	end     sim.Time
 	hash    uint32
@@ -36,6 +37,13 @@ const (
 // recordingVersion changes whenever the same recording would no longer give
 // the same run in a way that makes old links useless.
 const recordingVersion = 1
+
+// trialVersion marks a recording of a trial. The number of the bug follows,
+// plus fixedMark if the code was correct. Ordinary links keep the older form.
+const (
+	trialVersion = 2
+	fixedMark    = 0x80
+)
 
 // verbs numbers the kinds of actions. The order is part of the format.
 var verbs = []string{"", "crash", "restart", "partition", "heal", "put", "get", "delete", "traffic", "loss", "delay", "chaos", "calm"}
@@ -64,6 +72,13 @@ func (r *recording) check() error {
 // encode packs the recording into letters that need no escaping in a link.
 func (r *recording) encode() string {
 	b := []byte{recordingVersion}
+	if r.trial.bug != sim.NoBug {
+		mark := byte(r.trial.bug)
+		if r.trial.fixed {
+			mark |= fixedMark
+		}
+		b = []byte{trialVersion, mark}
+	}
 	b = binary.LittleEndian.AppendUint32(b, r.seed)
 	b = binary.LittleEndian.AppendUint32(b, r.hash)
 	b = binary.AppendUvarint(b, uint64(r.end))
@@ -116,13 +131,22 @@ func decodeRecording(text string) (recording, error) {
 		return recording{}, damaged
 	}
 	rd := wire.NewReader(body)
-	if rd.Byte() != recordingVersion {
+	var tr trial
+	switch rd.Byte() {
+	case recordingVersion:
+	case trialVersion:
+		mark := rd.Byte()
+		tr = trial{bug: sim.Bug(mark &^ fixedMark), fixed: mark&fixedMark != 0}
+		if !slices.Contains(Breakable, tr.bug) {
+			return recording{}, damaged
+		}
+	default:
 		return recording{}, refusal("This link was made by another version of the page.")
 	}
 	fixed := func() uint32 {
 		return uint32(rd.Byte()) | uint32(rd.Byte())<<8 | uint32(rd.Byte())<<16 | uint32(rd.Byte())<<24
 	}
-	r := recording{seed: fixed(), hash: fixed(), end: sim.Time(rd.Uvarint())}
+	r := recording{trial: tr, seed: fixed(), hash: fixed(), end: sim.Time(rd.Uvarint())}
 	at := sim.Time(0)
 	for range rd.Count(2) {
 		at += sim.Time(rd.Uvarint())

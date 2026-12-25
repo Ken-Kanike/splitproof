@@ -30,12 +30,22 @@ func main() {
 
 func create(text string, _ float64) (any, error) {
 	var options struct {
-		Seed uint32 `json:"seed"`
+		Seed  uint32 `json:"seed"`
+		Bug   string `json:"bug"`
+		Fixed bool   `json:"fixed"`
 	}
 	if err := json.Unmarshal([]byte(text), &options); err != nil {
 		return nil, err
 	}
-	cluster = live.New(options.Seed)
+	if options.Bug == "" {
+		cluster = live.New(options.Seed)
+		return done{OK: true}, nil
+	}
+	c, err := live.NewTrial(options.Seed, options.Bug, options.Fixed)
+	if err != nil {
+		return nil, err
+	}
+	cluster = c
 	return done{OK: true}, nil
 }
 

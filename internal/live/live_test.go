@@ -250,7 +250,7 @@ func TestBadActionsAreRefused(t *testing.T) {
 
 func TestVerdictNoticesABug(t *testing.T) {
 	for seed := uint32(1); seed < 40; seed++ {
-		c := newCluster(seed, sim.IgnoreSessions)
+		c := newCluster(seed, trial{bug: sim.IgnoreSessions})
 		act(t, c, Action{Type: "traffic", On: true})
 		act(t, c, Action{Type: "loss", Percent: 40})
 		for range 120 {
