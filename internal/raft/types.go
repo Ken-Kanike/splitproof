@@ -93,7 +93,8 @@ const (
 	MsgAppResp
 	MsgHeartbeat
 	MsgHeartbeatResp
-	maxMessageType = MsgHeartbeatResp
+	MsgSnapshot
+	maxMessageType = MsgSnapshot
 )
 
 func (t MessageType) String() string {
@@ -114,6 +115,8 @@ func (t MessageType) String() string {
 		return "Heartbeat"
 	case MsgHeartbeatResp:
 		return "HeartbeatResp"
+	case MsgSnapshot:
+		return "Snapshot"
 	}
 	return fmt.Sprintf("msg(%d)", uint8(t))
 }
@@ -147,13 +150,18 @@ type Message struct {
 	// ReadRound numbers a leader's heartbeat rounds. Followers echo it, which
 	// proves they still accepted the leader after that round began.
 	ReadRound uint64
+
+	// Snapshot is set only in a snapshot message. A follower answers it with
+	// an append response, as if it had received all those entries.
+	Snapshot *Snapshot
 }
 
 // Ready is the work a driver must do, in this order:
 //
-//  1. Write HardState (if it changed) and Entries to disk and sync them.
+//  1. Write HardState (if it changed), Snapshot (if set) and Entries to disk
+//     and sync them.
 //  2. Send Messages.
-//  3. Apply Committed to the state machine.
+//  3. Restore the state machine from Snapshot (if set), then apply Committed.
 //  4. Answer Reads from the state machine, and fail LostReads.
 //  5. Call Advance.
 //
@@ -164,6 +172,10 @@ type Ready struct {
 	// HardState is the current term and vote. Write it when HardStateChanged.
 	HardState        HardState
 	HardStateChanged bool
+
+	// Snapshot came from the leader because this node fell too far behind. It
+	// replaces the whole durable log; Entries then follow it.
+	Snapshot *Snapshot
 
 	// Entries to append to the durable log. When the first index is not past
 	// the end of the durable log, it and everything after it is replaced.
@@ -180,6 +192,6 @@ type Ready struct {
 
 // Empty reports whether there is nothing to do.
 func (rd Ready) Empty() bool {
-	return !rd.HardStateChanged && len(rd.Entries) == 0 && len(rd.Messages) == 0 &&
+	return !rd.HardStateChanged && rd.Snapshot == nil && len(rd.Entries) == 0 && len(rd.Messages) == 0 &&
 		len(rd.Committed) == 0 && len(rd.Reads) == 0 && len(rd.LostReads) == 0
 }

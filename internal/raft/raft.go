@@ -28,13 +28,18 @@ type Config struct {
 	// MaxUncommitted bounds how many entries a leader accepts beyond the last
 	// committed one.
 	MaxUncommitted int
+	// SnapshotRetryTicks is how long a leader waits for a follower to confirm
+	// a snapshot before sending it again.
+	SnapshotRetryTicks int
 
 	// Rand returns a number in [0, n). It is passed in so that a simulation
 	// can make every "random" decision repeatable.
 	Rand func(n int) int
 
-	// State recovered from disk.
+	// State recovered from disk. Entries follow Snapshot, or start at index 1
+	// if there is none.
 	HardState HardState
+	Snapshot  Snapshot
 	Entries   []Entry
 }
 
@@ -50,7 +55,7 @@ func (c *Config) validate() error {
 		return errors.New("raft: HeartbeatTicks must be positive")
 	case c.ElectionTicks <= c.HeartbeatTicks:
 		return errors.New("raft: ElectionTicks must be greater than HeartbeatTicks")
-	case c.MaxEntriesPerMessage <= 0 || c.MaxBytesPerMessage <= 0 || c.MaxInflight <= 0 || c.MaxUncommitted <= 0:
+	case c.MaxEntriesPerMessage <= 0 || c.MaxBytesPerMessage <= 0 || c.MaxInflight <= 0 || c.MaxUncommitted <= 0 || c.SnapshotRetryTicks <= 0:
 		return errors.New("raft: limits must be positive")
 	case c.Rand == nil:
 		return errors.New("raft: Rand is required")
@@ -69,6 +74,9 @@ type Raft struct {
 	vote NodeID
 	lead NodeID
 	log  raftLog
+	// snapshot is the latest one on disk, kept to bring lagging followers up
+	// to date.
+	snapshot Snapshot
 
 	// elapsed counts ticks since the last majority check (leader) or the last
 	// sign of a leader (everyone else).
@@ -79,6 +87,7 @@ type Raft struct {
 	// Leader only.
 	progress       map[NodeID]*progress
 	sinceHeartbeat int
+	ticks          uint64 // since this node started
 	commitMoved    bool   // followers have not been told the latest commit index
 	firstOfTerm    uint64 // index of the no-op that opened this term
 	reads          []pendingRead
@@ -86,6 +95,7 @@ type Raft struct {
 	scratch        []uint64 // reused when finding what a majority agrees on
 
 	lostReads []uint64
+	install   *Snapshot // received but not yet handed to the driver
 
 	// persisted is the hard state last confirmed to be on disk.
 	persisted HardState
@@ -111,10 +121,15 @@ func New(cfg Config) (*Raft, error) {
 		term:      cfg.HardState.Term,
 		vote:      cfg.HardState.Vote,
 		persisted: cfg.HardState,
+		snapshot:  cfg.Snapshot,
 	}
-	for i, e := range cfg.Entries {
-		if e.Index != uint64(i)+1 {
-			return nil, fmt.Errorf("raft: recovered entry %d has index %d", i+1, e.Index)
+	if cfg.Snapshot.Term > r.term {
+		return nil, fmt.Errorf("raft: recovered snapshot has impossible term %d", cfg.Snapshot.Term)
+	}
+	r.log.reset(cfg.Snapshot.Index, cfg.Snapshot.Term)
+	for _, e := range cfg.Entries {
+		if want := r.log.lastIndex() + 1; e.Index != want {
+			return nil, fmt.Errorf("raft: recovered entry %d has index %d", want, e.Index)
 		}
 		if e.Term > r.term || e.Term < r.log.lastTerm() {
 			return nil, fmt.Errorf("raft: recovered entry %d has impossible term %d", e.Index, e.Term)
@@ -128,7 +143,8 @@ func New(cfg Config) (*Raft, error) {
 
 func (r *Raft) quorum() int { return len(r.peers)/2 + 1 }
 
-func (r *Raft) hardState() HardState { return HardState{Term: r.term, Vote: r.vote} }
+// HardState returns the current term and vote.
+func (r *Raft) HardState() HardState { return HardState{Term: r.term, Vote: r.vote} }
 
 // Ready returns the work the driver must do now. The caller must finish it and
 // call Advance before it calls anything else.
@@ -140,8 +156,9 @@ func (r *Raft) Ready() Ready {
 		reads = r.confirmedReads()
 	}
 	rd := Ready{
-		HardState:        r.hardState(),
-		HardStateChanged: r.hardState() != r.persisted,
+		HardState:        r.HardState(),
+		HardStateChanged: r.HardState() != r.persisted,
+		Snapshot:         r.install,
 		Entries:          r.log.unstable(),
 		Messages:         r.outbox,
 		Committed:        r.log.unapplied(),
@@ -153,6 +170,7 @@ func (r *Raft) Ready() Ready {
 	}
 	r.outbox = nil
 	r.lostReads = nil
+	r.install = nil
 	r.inHand = &rd
 	return rd
 }
@@ -197,6 +215,7 @@ type Status struct {
 	LastIndex uint64
 	Committed uint64
 	Applied   uint64
+	Snapshot  uint64 // last index covered by this node's snapshot
 }
 
 // Status describes the node's current state.
@@ -210,5 +229,6 @@ func (r *Raft) Status() Status {
 		LastIndex: r.log.lastIndex(),
 		Committed: r.log.committed,
 		Applied:   r.log.applied,
+		Snapshot:  r.snapshot.Index,
 	}
 }

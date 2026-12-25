@@ -22,6 +22,26 @@ type raftLog struct {
 	applied   uint64 // last index handed to the state machine
 }
 
+// reset makes the log start just after the given entry, which is committed and
+// already part of the state machine or of a snapshot about to be restored.
+func (l *raftLog) reset(index, term uint64) {
+	*l = raftLog{offset: index, offsetTerm: term, stable: index, committed: index, applied: index}
+}
+
+// compact forgets entries up to and including index.
+func (l *raftLog) compact(index uint64) {
+	if index <= l.offset {
+		return
+	}
+	if index > l.applied {
+		panic(fmt.Sprintf("raft: compacting to %d, but only %d is applied", index, l.applied))
+	}
+	term, _ := l.term(index)
+	// Copying lets the memory behind the dropped entries go.
+	l.entries = append([]Entry(nil), l.entries[index-l.offset:]...)
+	l.offset, l.offsetTerm = index, term
+}
+
 func (l *raftLog) lastIndex() uint64 { return l.offset + uint64(len(l.entries)) }
 
 func (l *raftLog) lastTerm() uint64 {

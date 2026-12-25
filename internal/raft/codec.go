@@ -21,7 +21,10 @@ func DecodeEntry(b []byte) (Entry, []byte, error) {
 	return e, r.Rest(), r.Err()
 }
 
-const flagReject = 1
+const (
+	flagReject   = 1
+	flagSnapshot = 2
+)
 
 // AppendMessage appends the encoding of m to b.
 func AppendMessage(b []byte, m Message) []byte {
@@ -29,6 +32,9 @@ func AppendMessage(b []byte, m Message) []byte {
 	var flags byte
 	if m.Reject {
 		flags |= flagReject
+	}
+	if m.Snapshot != nil {
+		flags |= flagSnapshot
 	}
 	b = append(b, flags)
 	b = binary.AppendUvarint(b, uint64(m.From))
@@ -44,6 +50,11 @@ func AppendMessage(b []byte, m Message) []byte {
 	for _, e := range m.Entries {
 		b = AppendEntry(b, e)
 	}
+	if s := m.Snapshot; s != nil {
+		b = binary.AppendUvarint(b, s.Index)
+		b = binary.AppendUvarint(b, s.Term)
+		b = wire.AppendBytes(b, s.Data)
+	}
 	return b
 }
 
@@ -54,7 +65,7 @@ func DecodeMessage(b []byte) (Message, []byte, error) {
 	var m Message
 	m.Type = MessageType(r.Byte())
 	flags := r.Byte()
-	if m.Type == 0 || m.Type > maxMessageType || flags&^flagReject != 0 {
+	if m.Type == 0 || m.Type > maxMessageType || flags&^(flagReject|flagSnapshot) != 0 {
 		r.Fail()
 	}
 	m.Reject = flags&flagReject != 0
@@ -72,6 +83,9 @@ func DecodeMessage(b []byte) (Message, []byte, error) {
 		for range n {
 			m.Entries = append(m.Entries, readEntry(r))
 		}
+	}
+	if flags&flagSnapshot != 0 {
+		m.Snapshot = &Snapshot{Index: r.Uvarint(), Term: r.Uvarint(), Data: r.Bytes()}
 	}
 	if err := r.Err(); err != nil {
 		return Message{}, nil, err

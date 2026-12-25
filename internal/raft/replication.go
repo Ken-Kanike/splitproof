@@ -78,7 +78,11 @@ func (r *Raft) sendAppend(to NodeID, allowEmpty bool) bool {
 		return false
 	}
 	prev := p.next - 1
-	prevTerm, _ := r.log.term(prev)
+	prevTerm, ok := r.log.term(prev)
+	if !ok {
+		r.sendSnapshot(to)
+		return true
+	}
 	entries := r.log.slice(p.next, r.cfg.MaxEntriesPerMessage, r.cfg.MaxBytesPerMessage)
 	if len(entries) == 0 && !allowEmpty {
 		return false
@@ -121,6 +125,9 @@ func (r *Raft) handleAppendResponse(m Message) {
 	p := r.progress[m.From]
 	p.answered = true
 	switch {
+	case p.snapshot != 0 && (m.Reject || m.Index < r.log.offset):
+		// An answer to something sent before the snapshot.
+		return
 	case !m.Reject:
 		if !p.streaming && m.Index >= p.match {
 			p.match = m.Index
@@ -188,6 +195,12 @@ func (r *Raft) handleHeartbeatResponse(m Message) {
 	p.answered = true
 	p.waiting = false
 	p.readRound = max(p.readRound, m.ReadRound)
+	if p.snapshot != 0 {
+		if r.ticks-p.snapshotSent < uint64(r.cfg.SnapshotRetryTicks) {
+			return
+		}
+		p.snapshot = 0
+	}
 	if len(p.inflight) >= r.cfg.MaxInflight {
 		// The whole window may have been lost. Free one slot to find out.
 		p.inflight = p.inflight[1:]

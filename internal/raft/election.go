@@ -3,6 +3,7 @@ package raft
 // Tick advances logical time by one step.
 func (r *Raft) Tick() {
 	r.mustBeIdle("Tick")
+	r.ticks++
 	r.elapsed++
 	if r.role != Leader {
 		if r.elapsed >= r.electionTimeout {

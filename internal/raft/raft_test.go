@@ -15,6 +15,7 @@ func testConfig(id NodeID, peers ...NodeID) Config {
 		MaxBytesPerMessage:   1 << 20,
 		MaxInflight:          16,
 		MaxUncommitted:       1024,
+		SnapshotRetryTicks:   20,
 		Rand:                 func(n int) int { return int(id) % n },
 	}
 }

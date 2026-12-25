@@ -20,6 +20,11 @@ type progress struct {
 	// inflight holds the last index of each streamed append that has not been
 	// acknowledged, oldest first.
 	inflight []uint64
+
+	// snapshot is the index of a snapshot on its way to the follower, or zero.
+	// Nothing else is sent until it arrives or snapshotSent is too long ago.
+	snapshot     uint64
+	snapshotSent uint64
 }
 
 func (p *progress) probe(next uint64) {
@@ -31,7 +36,10 @@ func (p *progress) stream() {
 }
 
 func (p *progress) blocked(maxInflight int) bool {
-	if p.streaming {
+	switch {
+	case p.snapshot != 0:
+		return true
+	case p.streaming:
 		return len(p.inflight) >= maxInflight
 	}
 	return p.waiting
