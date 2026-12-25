@@ -102,6 +102,7 @@ func (n *node) start() {
 			n.crashed("while starting")
 			return
 		}
+		n.up = false
 		n.w.violate("recovery", "server %d cannot start from its own disk: %v", n.id, err)
 		return
 	}

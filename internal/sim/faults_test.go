@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/Ken-Kanike/splitproof/internal/check"
@@ -162,4 +163,44 @@ func TestFaultsReallyHappen(t *testing.T) {
 		}
 	}
 	t.Logf("%+v", total)
+}
+
+// With the bug that skips syncs, a crash can leave a disk from which no server
+// can start. That is a violation to report. It must not make the server look
+// alive, because whoever then looks inside finds nothing there.
+func TestAServerThatCannotStartIsDown(t *testing.T) {
+	found := false
+	for seed := uint64(1); seed <= 300 && !found; seed++ {
+		cfg := DefaultConfig(seed)
+		cfg.Bug = AnswerBeforeSync
+		cfg.SnapshotEvery, cfg.KeepEntries = 10, 2
+		w := New(cfg)
+		c := w.NewClient(true, Second, 5*Second)
+		var next func(check.Op, Outcome)
+		n := 0
+		next = func(check.Op, Outcome) {
+			n++
+			w.After(1, func() { c.Do(check.Op{Kind: check.Put, Key: "k", Arg: fmt.Sprint(n)}, next) })
+		}
+		next(check.Op{}, Done)
+		for range 40 {
+			w.RunUntil(w.Now() + 300*Millisecond)
+			for id := 1; id <= cfg.Nodes; id++ {
+				w.Crash(id)
+			}
+			for id := 1; id <= cfg.Nodes; id++ {
+				w.Restart(id)
+				if v := w.Node(id); v.Up != (v.Replica != nil) {
+					t.Fatalf("seed %d: server %d is up without a process", seed, id)
+				}
+			}
+			if v := w.Violation(); v != nil {
+				found = found || v.Rule == "recovery"
+				break
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no server ever failed to start, so this test shows nothing")
+	}
 }
