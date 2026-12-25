@@ -79,8 +79,13 @@ type Raft struct {
 	// Leader only.
 	progress       map[NodeID]*progress
 	sinceHeartbeat int
-	commitMoved    bool     // followers have not been told the latest commit index
-	matches        []uint64 // scratch space for maybeCommit
+	commitMoved    bool   // followers have not been told the latest commit index
+	firstOfTerm    uint64 // index of the no-op that opened this term
+	reads          []pendingRead
+	readRound      uint64   // latest heartbeat round
+	scratch        []uint64 // reused when finding what a majority agrees on
+
+	lostReads []uint64
 
 	// persisted is the hard state last confirmed to be on disk.
 	persisted HardState
@@ -130,17 +135,24 @@ func (r *Raft) hardState() HardState { return HardState{Term: r.term, Vote: r.vo
 func (r *Raft) Ready() Ready {
 	r.mustBeIdle("Ready")
 	r.flush()
+	var reads []uint64
+	if r.role == Leader {
+		reads = r.confirmedReads()
+	}
 	rd := Ready{
 		HardState:        r.hardState(),
 		HardStateChanged: r.hardState() != r.persisted,
 		Entries:          r.log.unstable(),
 		Messages:         r.outbox,
 		Committed:        r.log.unapplied(),
+		Reads:            reads,
+		LostReads:        r.lostReads,
 	}
 	if rd.Empty() {
 		return rd
 	}
 	r.outbox = nil
+	r.lostReads = nil
 	r.inHand = &rd
 	return rd
 }

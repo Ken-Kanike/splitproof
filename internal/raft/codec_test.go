@@ -17,8 +17,8 @@ func sampleMessages() []Message {
 			{Term: 3, Index: 11, Data: []byte("hello")},
 		}},
 		{Type: MsgAppResp, From: 3, To: 1, Term: 3, Index: 9, Reject: true, ConflictIndex: 4, ConflictTerm: 2},
-		{Type: MsgHeartbeat, From: 1, To: 2, Term: 3, Commit: 11},
-		{Type: MsgHeartbeatResp, From: 2, To: 1, Term: 3},
+		{Type: MsgHeartbeat, From: 1, To: 2, Term: 3, Commit: 11, ReadRound: 300},
+		{Type: MsgHeartbeatResp, From: 2, To: 1, Term: 3, ReadRound: 300},
 	}
 }
 

@@ -143,6 +143,10 @@ type Message struct {
 	// rejected append.
 	ConflictIndex uint64
 	ConflictTerm  uint64
+
+	// ReadRound numbers a leader's heartbeat rounds. Followers echo it, which
+	// proves they still accepted the leader after that round began.
+	ReadRound uint64
 }
 
 // Ready is the work a driver must do, in this order:
@@ -150,7 +154,8 @@ type Message struct {
 //  1. Write HardState (if it changed) and Entries to disk and sync them.
 //  2. Send Messages.
 //  3. Apply Committed to the state machine.
-//  4. Call Advance.
+//  4. Answer Reads from the state machine, and fail LostReads.
+//  5. Call Advance.
 //
 // Step 1 has to finish before step 2 starts. A message can carry a promise
 // ("I voted for you", "I have that entry"), and a promise that a crash can
@@ -166,9 +171,15 @@ type Ready struct {
 
 	Messages  []Message
 	Committed []Entry
+
+	// Reads may be answered once Committed is applied.
+	Reads []uint64
+	// LostReads will never be confirmed, because leadership ended first.
+	LostReads []uint64
 }
 
 // Empty reports whether there is nothing to do.
 func (rd Ready) Empty() bool {
-	return !rd.HardStateChanged && len(rd.Entries) == 0 && len(rd.Messages) == 0 && len(rd.Committed) == 0
+	return !rd.HardStateChanged && len(rd.Entries) == 0 && len(rd.Messages) == 0 &&
+		len(rd.Committed) == 0 && len(rd.Reads) == 0 && len(rd.LostReads) == 0
 }

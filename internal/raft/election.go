@@ -53,6 +53,7 @@ func (r *Raft) becomeFollower(term uint64, lead NodeID) {
 	}
 	r.role = Follower
 	r.lead = lead
+	r.abandonReads()
 	r.votes = nil
 	r.resetElectionTimer()
 }

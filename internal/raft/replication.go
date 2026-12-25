@@ -42,7 +42,10 @@ func (r *Raft) becomeLeader() {
 	r.progress[r.id].match = r.log.stable
 	// A leader may only commit entries of its own term directly, so it writes
 	// one at once. Everything before it is committed along with it.
-	r.log.append(Entry{Term: r.term, Index: r.log.lastIndex() + 1, Type: EntryNoop})
+	r.firstOfTerm = r.log.lastIndex() + 1
+	r.log.append(Entry{Term: r.term, Index: r.firstOfTerm, Type: EntryNoop})
+	r.reads = nil
+	r.readRound = 0
 }
 
 // flush sends whatever is new to the followers. It runs once per Ready, so
@@ -51,6 +54,7 @@ func (r *Raft) flush() {
 	if r.role != Leader {
 		return
 	}
+	r.startReadRound()
 	for _, id := range r.peers {
 		if id == r.id {
 			continue
@@ -145,12 +149,12 @@ func (r *Raft) handleAppendResponse(m Message) {
 // Raft paper). Once an entry of our own term is on a majority, no such node
 // can win, and everything before that entry is safe too.
 func (r *Raft) maybeCommit() {
-	r.matches = r.matches[:0]
+	r.scratch = r.scratch[:0]
 	for _, id := range r.peers {
-		r.matches = append(r.matches, r.progress[id].match)
+		r.scratch = append(r.scratch, r.progress[id].match)
 	}
-	slices.Sort(r.matches)
-	index := r.matches[len(r.matches)-r.quorum()]
+	slices.Sort(r.scratch)
+	index := r.scratch[len(r.scratch)-r.quorum()]
 	if index <= r.log.committed || !r.log.matches(index, r.term) {
 		return
 	}
@@ -163,7 +167,7 @@ func (r *Raft) broadcastHeartbeat() {
 		if id != r.id {
 			// Only name entries this follower is known to have.
 			commit := min(r.log.committed, r.progress[id].match)
-			r.send(Message{Type: MsgHeartbeat, To: id, Commit: commit})
+			r.send(Message{Type: MsgHeartbeat, To: id, Commit: commit, ReadRound: r.readRound})
 		}
 	}
 }
@@ -171,7 +175,7 @@ func (r *Raft) broadcastHeartbeat() {
 func (r *Raft) handleHeartbeat(m Message) {
 	r.followLeader(m.From)
 	r.log.commitTo(m.Commit)
-	r.send(Message{Type: MsgHeartbeatResp, To: m.From})
+	r.send(Message{Type: MsgHeartbeatResp, To: m.From, ReadRound: m.ReadRound})
 }
 
 // handleHeartbeatResponse uses the answer as a sign that messages get through
@@ -183,6 +187,7 @@ func (r *Raft) handleHeartbeatResponse(m Message) {
 	p := r.progress[m.From]
 	p.answered = true
 	p.waiting = false
+	p.readRound = max(p.readRound, m.ReadRound)
 	if len(p.inflight) >= r.cfg.MaxInflight {
 		// The whole window may have been lost. Free one slot to find out.
 		p.inflight = p.inflight[1:]

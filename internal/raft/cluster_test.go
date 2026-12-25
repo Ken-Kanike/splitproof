@@ -17,12 +17,15 @@ type cluster struct {
 	filter func(Message) bool
 	// applied collects each node's committed entries in order.
 	applied map[NodeID][]Entry
+	reads   map[NodeID][]uint64
+	lost    map[NodeID][]uint64
 	sent    int
 }
 
 func newCluster(t *testing.T, n int, edit ...func(*Config)) *cluster {
 	t.Helper()
-	c := &cluster{t: t, nodes: map[NodeID]*Raft{}, cut: map[[2]NodeID]bool{}, applied: map[NodeID][]Entry{}}
+	c := &cluster{t: t, nodes: map[NodeID]*Raft{}, cut: map[[2]NodeID]bool{}, applied: map[NodeID][]Entry{},
+		reads: map[NodeID][]uint64{}, lost: map[NodeID][]uint64{}}
 	for i := 1; i <= n; i++ {
 		c.ids = append(c.ids, NodeID(i))
 	}
@@ -54,6 +57,8 @@ func (c *cluster) settle() {
 			}
 			busy = true
 			c.applied[id] = append(c.applied[id], rd.Committed...)
+			c.reads[id] = append(c.reads[id], rd.Reads...)
+			c.lost[id] = append(c.lost[id], rd.LostReads...)
 			msgs = append(msgs, rd.Messages...)
 			c.nodes[id].Advance()
 		}

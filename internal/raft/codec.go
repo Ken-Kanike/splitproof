@@ -41,6 +41,7 @@ func AppendMessage(b []byte, m Message) []byte {
 	b = binary.AppendUvarint(b, m.Commit)
 	b = binary.AppendUvarint(b, m.ConflictIndex)
 	b = binary.AppendUvarint(b, m.ConflictTerm)
+	b = binary.AppendUvarint(b, m.ReadRound)
 	b = binary.AppendUvarint(b, uint64(len(m.Entries)))
 	for _, e := range m.Entries {
 		b = AppendEntry(b, e)
@@ -67,6 +68,7 @@ func DecodeMessage(b []byte) (Message, []byte, error) {
 	m.Commit = d.uvarint()
 	m.ConflictIndex = d.uvarint()
 	m.ConflictTerm = d.uvarint()
+	m.ReadRound = d.uvarint()
 	n := d.uvarint()
 	// An entry takes at least four bytes, so a larger count is a lie. Checking
 	// it first stops a tiny message from asking for a huge allocation.

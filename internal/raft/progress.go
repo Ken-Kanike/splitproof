@@ -9,6 +9,9 @@ type progress struct {
 	// majority check.
 	answered bool
 
+	// readRound is the latest heartbeat round this node has answered.
+	readRound uint64
+
 	// A follower is probed until the leader knows where its log and ours
 	// agree. After that, appends are streamed without waiting for answers.
 	streaming bool
@@ -20,11 +23,11 @@ type progress struct {
 }
 
 func (p *progress) probe(next uint64) {
-	*p = progress{match: p.match, next: next, answered: p.answered}
+	*p = progress{match: p.match, next: next, answered: p.answered, readRound: p.readRound}
 }
 
 func (p *progress) stream() {
-	*p = progress{match: p.match, next: p.match + 1, answered: p.answered, streaming: true}
+	*p = progress{match: p.match, next: p.match + 1, answered: p.answered, readRound: p.readRound, streaming: true}
 }
 
 func (p *progress) blocked(maxInflight int) bool {
