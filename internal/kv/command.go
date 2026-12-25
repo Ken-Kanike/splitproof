@@ -3,6 +3,7 @@
 package kv
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 
@@ -23,7 +24,9 @@ const (
 	OpPut Op = iota + 1
 	OpDelete
 	OpCompareAndSwap
-	maxOp = OpCompareAndSwap
+	// OpOpenSession registers a client that wants to retry writes safely.
+	OpOpenSession
+	maxOp = OpOpenSession
 )
 
 func (o Op) String() string {
@@ -34,6 +37,8 @@ func (o Op) String() string {
 		return "delete"
 	case OpCompareAndSwap:
 		return "cas"
+	case OpOpenSession:
+		return "session"
 	}
 	return fmt.Sprintf("op(%d)", uint8(o))
 }
@@ -56,6 +61,12 @@ type Command struct {
 	Value string
 	// Expect is what a compare-and-swap requires the key to hold.
 	Expect Value
+
+	// Session and Seq identify a write so that a retry is applied only once.
+	// A client sends one write at a time and gives each a higher Seq than the
+	// last. Session zero means the write is not protected.
+	Session uint64
+	Seq     uint64
 }
 
 // Validate checks a command before it is proposed.
@@ -63,6 +74,8 @@ func (c Command) Validate() error {
 	switch {
 	case c.Op == 0 || c.Op > maxOp:
 		return errors.New("unknown operation")
+	case c.Op == OpOpenSession:
+		return nil
 	case c.Key == "":
 		return errors.New("key must not be empty")
 	case len(c.Key) > MaxKeyBytes:
@@ -76,6 +89,8 @@ func (c Command) Validate() error {
 // Encode returns the command as bytes for a log entry.
 func (c Command) Encode() []byte {
 	b := []byte{byte(c.Op)}
+	b = binary.AppendUvarint(b, c.Session)
+	b = binary.AppendUvarint(b, c.Seq)
 	b = wire.AppendBytes(b, c.Key)
 	b = wire.AppendBytes(b, c.Value)
 	return appendValue(b, c.Expect)
@@ -86,6 +101,8 @@ func DecodeCommand(b []byte) (Command, error) {
 	r := wire.NewReader(b)
 	var c Command
 	c.Op = Op(r.Byte())
+	c.Session = r.Uvarint()
+	c.Seq = r.Uvarint()
 	c.Key = r.String()
 	c.Value = r.String()
 	c.Expect = readValue(r)

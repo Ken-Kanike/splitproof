@@ -27,16 +27,16 @@ func TestCommands(t *testing.T) {
 		{"delete", []Command{put("k", "1")}, del("k"), Result{}, Value{}},
 		{"delete a missing key", nil, del("k"), Result{}, Value{}},
 		{"swap when it matches", []Command{put("k", "1")}, cas("k", Some("1"), "2"), Result{}, Some("2")},
-		{"no swap when it differs", []Command{put("k", "1")}, cas("k", Some("9"), "2"), Result{Mismatch, Some("1")}, Some("1")},
+		{"no swap when it differs", []Command{put("k", "1")}, cas("k", Some("9"), "2"), Result{Status: Mismatch, Current: Some("1")}, Some("1")},
 		{"create only if missing", nil, cas("k", Value{}, "1"), Result{}, Some("1")},
-		{"create fails if present", []Command{put("k", "1")}, cas("k", Value{}, "2"), Result{Mismatch, Some("1")}, Some("1")},
-		{"missing is not empty", nil, cas("k", Some(""), "1"), Result{Mismatch, Value{}}, Value{}},
+		{"create fails if present", []Command{put("k", "1")}, cas("k", Value{}, "2"), Result{Status: Mismatch, Current: Some("1")}, Some("1")},
+		{"missing is not empty", nil, cas("k", Some(""), "1"), Result{Status: Mismatch}, Value{}},
 	} {
 		m := New()
 		for _, c := range tc.setup {
-			m.Apply(c.Encode())
+			m.Apply(1, c.Encode())
 		}
-		if got := m.Apply(tc.cmd.Encode()); got != tc.want {
+		if got := m.Apply(1, tc.cmd.Encode()); got != tc.want {
 			t.Errorf("%s: result %+v, want %+v", tc.name, got, tc.want)
 		}
 		if got := m.Get("k"); got != tc.after {
@@ -72,10 +72,10 @@ func TestValidate(t *testing.T) {
 
 func TestGarbageChangesNothing(t *testing.T) {
 	m := New()
-	m.Apply(put("k", "1").Encode())
+	m.Apply(1, put("k", "1").Encode())
 	before := m.Snapshot()
 	for _, b := range [][]byte{nil, {0}, {1, 1}, append(put("k", "2").Encode(), 0)} {
-		if got := m.Apply(b); got.Status != Invalid {
+		if got := m.Apply(1, b); got.Status != Invalid {
 			t.Errorf("Apply(%v) = %+v, want invalid", b, got)
 		}
 	}
@@ -87,17 +87,17 @@ func TestGarbageChangesNothing(t *testing.T) {
 func TestSnapshotDependsOnlyOnTheState(t *testing.T) {
 	a, b := New(), New()
 	for _, k := range []string{"x", "y", "z"} {
-		a.Apply(put(k, k).Encode())
+		a.Apply(1, put(k, k).Encode())
 	}
 	for _, k := range []string{"z", "gone", "y", "x"} {
-		b.Apply(put(k, k).Encode())
+		b.Apply(1, put(k, k).Encode())
 	}
-	b.Apply(del("gone").Encode())
+	b.Apply(1, del("gone").Encode())
 	if !bytes.Equal(a.Snapshot(), b.Snapshot()) {
 		t.Fatal("equal states gave different snapshots")
 	}
 	c := New()
-	c.Apply(put("old", "1").Encode())
+	c.Apply(1, put("old", "1").Encode())
 	if err := c.Restore(a.Snapshot()); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestSnapshotDependsOnlyOnTheState(t *testing.T) {
 
 func TestBadSnapshotIsRefused(t *testing.T) {
 	m := New()
-	m.Apply(put("k", "1").Encode())
+	m.Apply(1, put("k", "1").Encode())
 	good := m.Snapshot()
 	for n := range good {
 		if err := m.Restore(good[:n]); err == nil {
@@ -125,7 +125,7 @@ func TestBadSnapshotIsRefused(t *testing.T) {
 
 func FuzzRestore(f *testing.F) {
 	m := New()
-	m.Apply(put("k", "1").Encode())
+	m.Apply(1, put("k", "1").Encode())
 	f.Add(m.Snapshot())
 	f.Fuzz(func(t *testing.T, b []byte) {
 		m := New()
