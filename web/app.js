@@ -424,6 +424,9 @@ function sharedRun() {
   return location.hash.startsWith('#r=') ? location.hash.slice(3) : '';
 }
 
+// A paused table is not redrawn by itself.
+addEventListener('themechange', () => wake());
+
 // ---- Starting ---------------------------------------------------------------
 
 function startCluster(replay) {

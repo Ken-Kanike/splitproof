@@ -69,7 +69,7 @@ export class Stage {
     this.buildPieces();
     this.listenForCuts();
 
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.readColours());
+    addEventListener('themechange', () => this.readColours());
     new ResizeObserver(() => this.resize()).observe(this.root);
     this.resize();
   }

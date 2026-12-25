@@ -44,7 +44,7 @@ def wait(page, condition, seconds=60):
     raise AssertionError(f"waited {seconds} s for: {condition}")
 
 
-def check(page, name, url, shots):
+def check(page, name, scheme, url, shots):
     def shot(what):
         if shots:
             page.screenshot(path=str(shots / f"{name}-{what}.png"))
@@ -63,6 +63,19 @@ def check(page, name, url, shots):
     page.wait_for_timeout(3000)
     healthy("at the start")
     shot("start")
+
+    # The button switches the theme, and the choice survives a reload.
+    before = page.get_attribute("html", "data-theme")
+    assert before == scheme, f"the first theme is {before}, but the system asks for {scheme}"
+    page.click("#theme")
+    after = page.get_attribute("html", "data-theme")
+    assert after != before, "the theme button does nothing"
+    page.reload()
+    ready()
+    assert page.get_attribute("html", "data-theme") == after, "the theme was forgotten"
+    page.wait_for_timeout(2000)
+    shot("other-theme")
+    page.click("#theme")
 
     page.click("#kill-leader")
     wait(page, "document.querySelector('#headline-title').textContent.includes('4 of 5')", 60)
@@ -139,7 +152,7 @@ def main():
             page = context.new_page()
             page.on("console", lambda m: problems.append(m.text) if m.type in ("error", "warning") else None)
             page.on("pageerror", lambda e: problems.append(str(e)))
-            check(page, name, url, options.shots)
+            check(page, name, scheme, url, options.shots)
             context.close()
         browser.close()
     if problems:

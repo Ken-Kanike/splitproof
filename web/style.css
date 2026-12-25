@@ -24,7 +24,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --room: #e6eaed;
   --room-raised: #f5f7f8;
@@ -69,30 +69,31 @@
   --radius: 4px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --room: #1c2630;
-    --room-raised: #26323d;
-    --ink: #eef2f4;
-    --ink-soft: #b3c0c9;
-    --line: #42505c;
-    --line-strong: #8494a0;
+/* js/theme.js sets this from the visitor's choice, or else from the system. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --felt: #1f7558;
-    --felt-edge: #0f3b2d;
-    --felt-off: #55625f;
-    --felt-off-line: #687673;
-    --felt-off-edge: #2f3837;
+  --room: #1c2630;
+  --room-raised: #26323d;
+  --ink: #eef2f4;
+  --ink-soft: #b3c0c9;
+  --line: #42505c;
+  --line-strong: #8494a0;
 
-    --plate: #e9eef0;
-    --plate-soft: #3f4c57;
-    --alarm: #ffb1a8;
-    --alarm-ground: #4c2321;
+  --felt: #1f7558;
+  --felt-edge: #0f3b2d;
+  --felt-off: #55625f;
+  --felt-off-line: #687673;
+  --felt-off-edge: #2f3837;
 
-    --tone-1: #217a5c;
-    --tone-2: #2f6f97;
-    --tone-0: #86602a;
-  }
+  --plate: #e9eef0;
+  --plate-soft: #3f4c57;
+  --alarm: #ffb1a8;
+  --alarm-ground: #4c2321;
+
+  --tone-1: #217a5c;
+  --tone-2: #2f6f97;
+  --tone-0: #86602a;
 }
 
 /* ---- Base ---------------------------------------------------------------- */
@@ -197,6 +198,22 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .top nav { display: flex; gap: clamp(14px, 2vw, 28px); }
 .top nav a, .foot nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
+.theme {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.top nav a { white-space: nowrap; }
+/* The smallest phones have no room for this one. It is in the footer as well. */
+@media (max-width: 429px) { .top .nav-roomy { display: none; } }
 .nav-wide { display: none !important; }
 
 /* The name is cut the way the table is: one slice, two shifted halves. */
