@@ -1,14 +1,17 @@
 // Entry point: loads the engine, runs the clock and connects the controls.
 //
-// The page never changes the cluster by itself. Every button, slider and drawn
-// line goes through perform(), which hands one action to the engine.
+// The page never changes the cluster by itself. Every button, slider, drawn
+// line and guided run goes through perform(), which hands one action to the
+// engine. The engine records it, and that recording is what a shared link
+// contains.
 
 import { loadEngine } from './js/engine.js';
 import { SERVERS } from './js/geometry.js';
 import { Stage } from './js/stage.js';
 import { Logs } from './js/logs.js';
+import { ScenarioRunner } from './js/scenarios.js';
 import { describe, resetPanels, showData, showEvents, showHeadline, showRequests, showVerdict } from './js/panels.js';
-import { $, clock, setAttr, setEnabled, setText, toast } from './js/dom.js';
+import { $, announce, clock, setAttr, setEnabled, setText, toast } from './js/dom.js';
 
 // The canvas is redrawn every frame, but reading the state means building and
 // parsing JSON, so that happens about 30 times a second. In between, messages
@@ -29,6 +32,7 @@ let frameRequest = 0;
 let stageVisible = true;
 let cutTrayOpen = false;
 let otherSide = new Set();
+let wasReplaying = false;
 
 const stage = new Stage({
   onServer(id) {
@@ -41,13 +45,21 @@ const stage = new Stage({
   },
 });
 const logs = new Logs();
+const runner = new ScenarioRunner({
+  perform: (action) => perform(action, { byRun: true }),
+  onChange: showRun,
+});
 
 // ---- Actions ----------------------------------------------------------------
 
 // Hands one action to the engine and shows the result right away. Returns
 // true if the engine accepted it.
-function perform(action) {
+function perform(action, { byRun = false } = {}) {
   if (!engine || !state) return false;
+  if (state.replay.active) {
+    toast('This is a replay. Skip to its end to take over.');
+    return false;
+  }
   let result;
   try {
     result = engine.act(action);
@@ -56,11 +68,15 @@ function perform(action) {
     return false;
   }
   if (result.error) {
-    toast(result.error);
+    if (!byRun) toast(result.error);
     return false;
   }
-  readState();
-  wake();
+  if (!byRun) {
+    // The visitor has taken over, so a guided run would only get in the way.
+    runner.stop('interrupted');
+    readState();
+    wake();
+  }
   return true;
 }
 
@@ -70,6 +86,7 @@ function readState() {
   state = engine.state();
   simTime = state.time;
   lastRead = performance.now();
+  runner.tick(state);
   render();
 }
 
@@ -118,23 +135,26 @@ new IntersectionObserver(([entry]) => {
 function render() {
   stage.update(state);
   logs.update(state);
-  showHeadline(describe(state));
+  if (!runner.running) showHeadline(describe(state));
   showVerdict(state.verdict);
   showRequests(state.ops);
   showEvents(state.events);
   showData(state.data);
   renderControls();
+  renderReplay();
 }
 
 function renderControls() {
   setText($('clock'), clock(state.time));
+  // During a replay the recorded actions are in charge.
+  const free = !state.replay.active;
 
-  setEnabled($('kill-leader'), state.leader > 0);
+  setEnabled($('kill-leader'), free && state.leader > 0);
   setText($('kill-leader'), state.leader > 0 ? 'Kill the leader' : 'No leader yet');
 
   const isCut = state.side.length > 0;
-  setEnabled($('cut'), true);
-  setEnabled($('chaos'), true);
+  setEnabled($('cut'), free);
+  setEnabled($('chaos'), free);
   setText($('cut'), isCut ? 'Heal the network' : 'Cut the network');
   setAttr($('cut'), 'aria-expanded', !isCut && cutTrayOpen);
   if (isCut && cutTrayOpen) openCutTray(false);
@@ -145,7 +165,7 @@ function renderControls() {
   setAttr($('chaos'), 'aria-pressed', chaos);
 
   const broken = isCut || state.nodes.some((n) => !n.up);
-  setEnabled($('repair'), broken || chaos);
+  setEnabled($('repair'), free && (broken || chaos));
 
   if ($('auto-traffic').checked !== state.traffic) $('auto-traffic').checked = state.traffic;
   syncSlider($('loss'), $('loss-value'), state.loss, '%');
@@ -158,6 +178,74 @@ function syncSlider(input, output, value, unit) {
   if (input.valueAsNumber !== value) input.value = value;
   setText(output, `${value}${unit}`);
 }
+
+function renderReplay() {
+  const { active, end } = state.replay;
+  if (active) {
+    wasReplaying = true;
+    setAttr($('replay'), 'data-state', 'running');
+    setText($('replay-text'), `Replaying a shared run, ${clock(state.time, false)} of ${clock(end, false)}`);
+    setText($('replay-button'), 'Skip to the end');
+    $('replay').hidden = false;
+  } else if (wasReplaying) {
+    wasReplaying = false;
+    setAttr($('replay'), 'data-state', 'over');
+    // The link carries a hash of the original run, so the page can tell whether
+    // this one took exactly the same course.
+    const ending = state.replay.matched
+      ? 'The replay has ended and matched the original, message for message. The cluster is yours now.'
+      : 'The replay has ended. The link comes from an older version of this page, so this run went differently.';
+    setText($('replay-text'), ending);
+    setText($('replay-button'), 'Close');
+    announce(ending);
+  }
+}
+
+// ---- Guided runs ------------------------------------------------------------
+
+const RUN_ENDINGS = {
+  finished: 'That was the whole run. The cluster is yours again.',
+  stuck: 'This run took an unusual turn and was stopped. Try it again.',
+};
+
+function showRun(run, reason) {
+  const headline = $('headline');
+  for (const button of document.querySelectorAll('[data-run]')) {
+    const isThis = run !== null && run.id === button.dataset.run;
+    setAttr(button, 'aria-pressed', isThis);
+    setText(button.querySelector('.run-verb'), isThis ? 'Stop' : 'Watch');
+  }
+  $('run-stop').hidden = run === null;
+  if (run) {
+    showHeadline({ key: `run ${run.id} ${run.step}`, tone: 'run', title: run.text, text: `${run.name}, part ${run.step} of ${run.steps}` });
+  } else {
+    headline.dataset.tone = 'working';
+    if (state) showHeadline(describe(state));
+    if (RUN_ENDINGS[reason]) toast(RUN_ENDINGS[reason]);
+  }
+}
+
+for (const button of document.querySelectorAll('[data-run]')) {
+  button.addEventListener('click', () => {
+    if (!state) return;
+    if (state.replay.active) {
+      toast('This is a replay. Skip to its end to take over.');
+      return;
+    }
+    if (runner.running && runner.current.id === button.dataset.run) {
+      runner.stop();
+      return;
+    }
+    openCutTray(false);
+    setPaused(false);
+    stage.killedOnce = true;
+    runner.start(button.dataset.run, state);
+    // On a phone the button is far below the table that it starts.
+    $('demo').scrollIntoView({ block: 'start', behavior: stage.reducedMotion.matches ? 'auto' : 'smooth' });
+  });
+}
+
+$('run-stop').addEventListener('click', () => runner.stop());
 
 // ---- Main controls ----------------------------------------------------------
 
@@ -179,7 +267,7 @@ $('chaos').addEventListener('click', () => {
 
 $('cut').addEventListener('click', () => {
   if (!state) return;
-  if (state.side.length) perform({ type: 'heal' });
+  if (state.replay.active || state.side.length) perform({ type: 'heal' });
   else openCutTray(!cutTrayOpen);
 });
 
@@ -297,15 +385,71 @@ $('request-form').addEventListener('submit', (event) => {
   perform(action);
 });
 
-$('new-run').addEventListener('click', () => { if (engine) startCluster(); });
+// ---- Sharing ----------------------------------------------------------------
+
+$('share').addEventListener('click', async () => {
+  if (!engine) return;
+  const { replay, error } = engine.share();
+  if (error || !replay) {
+    toast(error || 'This run could not be turned into a link.');
+    return;
+  }
+  const link = `${location.origin}${location.pathname}${location.search}#r=${replay}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Link copied. It replays this run exactly, from the start until now.');
+  } catch {
+    // Clipboard access can be blocked, so offer the link for copying by hand.
+    $('share-link').value = link;
+    $('share-dialog').showModal();
+    $('share-link').select();
+  }
+});
+
+$('replay-button').addEventListener('click', () => {
+  if (state && state.replay.active) {
+    engine.advance(state.replay.end - state.time + 1);
+    readState();
+  } else {
+    $('replay').hidden = true;
+  }
+});
+
+$('new-run').addEventListener('click', () => { if (engine) startCluster(''); });
+
+// Opening another shared link in the same tab only changes the hash.
+addEventListener('hashchange', () => { if (engine && location.hash.startsWith('#r=')) startCluster(sharedRun()); });
+
+function sharedRun() {
+  return location.hash.startsWith('#r=') ? location.hash.slice(3) : '';
+}
 
 // ---- Starting ---------------------------------------------------------------
 
-function startCluster() {
+function startCluster(replay) {
+  runner.stop('interrupted');
   openCutTray(false);
   resetPanels();
   stage.reset();
-  engine.create(crypto.getRandomValues(new Uint32Array(1))[0]);
+  wasReplaying = false;
+  $('replay').hidden = true;
+
+  let replaying = false;
+  if (replay) {
+    const result = engine.load(replay);
+    replaying = !result.error;
+    if (result.error) {
+      setAttr($('replay'), 'data-state', 'over');
+      setText($('replay-text'), 'This shared link is damaged or cut short, so here is a fresh cluster instead.');
+      setText($('replay-button'), 'Close');
+      $('replay').hidden = false;
+    }
+  }
+  if (!replaying) {
+    engine.create(crypto.getRandomValues(new Uint32Array(1))[0]);
+    // The old link no longer describes what is on the screen.
+    if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname + location.search);
+  }
   warmUp();
   setPaused(false);
 }
@@ -314,8 +458,9 @@ function startCluster() {
 // Run it ahead of time, so that the visitor meets a working cluster.
 function warmUp() {
   state = engine.state();
-  engine.act({ type: 'traffic', on: true });
+  if (!state.traffic && !state.replay.active) engine.act({ type: 'traffic', on: true });
   for (let i = 0; i < 200 && state.leader === 0; i++) {
+    if (state.replay.active && state.time + 100 > state.replay.end) break;
     engine.advance(100);
     state = engine.state();
   }
@@ -350,7 +495,7 @@ async function start({ retry = false } = {}) {
   try {
     engine = await loadEngine(showLoading, { retry });
     stage.doneLoading();
-    startCluster();
+    startCluster(sharedRun());
     document.body.dataset.phase = 'running';
   } catch (error) {
     fail('The simulation could not be loaded', error);

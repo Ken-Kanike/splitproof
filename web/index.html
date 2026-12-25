@@ -41,6 +41,11 @@
     <p class="noscript">This page runs a small database cluster in your browser, and that needs JavaScript. Turn it on and reload the page, or read the <a href="https://github.com/Ken-Kanike/splitproof">source code</a> instead.</p>
   </noscript>
 
+  <div class="replay" id="replay" hidden>
+    <p id="replay-text"></p>
+    <button type="button" class="button" id="replay-button">Skip to the end</button>
+  </div>
+
   <section class="demo" id="demo" aria-label="Live demo">
 
     <h1 class="title">Kill a server. The&nbsp;database keeps working.</h1>
@@ -50,6 +55,7 @@
     <div class="headline" id="headline" data-tone="busy">
       <h2 class="headline-title" id="headline-title">Getting five servers ready</h2>
       <p class="headline-text" id="headline-text">The database is being loaded into this browser tab.</p>
+      <button type="button" class="button headline-button" id="run-stop" hidden>Stop this run</button>
       <button type="button" class="button button-main headline-button" id="retry" hidden>Try again</button>
     </div>
 
@@ -148,6 +154,32 @@
     </div>
   </section>
 
+  <section class="runs" aria-labelledby="runs-title">
+    <h2 id="runs-title">Guided runs</h2>
+    <ul class="run-list">
+      <li><button type="button" class="run" data-run="leader" aria-pressed="false">
+        <span class="run-name">Kill the leader</span>
+        <span class="run-text">The others notice the silence and vote for a new one.</span>
+        <span class="run-verb">Watch</span>
+      </button></li>
+      <li><button type="button" class="run" data-run="split" aria-pressed="false">
+        <span class="run-name">Split the network 3&nbsp;to&nbsp;2</span>
+        <span class="run-text">Only the side with three servers can still confirm writes.</span>
+        <span class="run-verb">Watch</span>
+      </button></li>
+      <li><button type="button" class="run" data-run="majority" aria-pressed="false">
+        <span class="run-name">Lose the majority</span>
+        <span class="run-text">With three servers dead, the last two refuse to guess.</span>
+        <span class="run-verb">Watch</span>
+      </button></li>
+      <li><button type="button" class="run" data-run="catchup" aria-pressed="false">
+        <span class="run-name">A crashed server catches up</span>
+        <span class="run-text">It returns with an old list and gets the part it missed.</span>
+        <span class="run-verb">Watch</span>
+      </button></li>
+    </ul>
+  </section>
+
   <section class="hands" aria-labelledby="hands-title">
     <h2 id="hands-title">Use the database yourself</h2>
     <div class="hands-grid">
@@ -205,7 +237,9 @@
     </div>
 
     <div class="share">
+      <button type="button" class="button button-main" id="share">Copy a link to this run</button>
       <button type="button" class="button" id="new-run">Start a new cluster</button>
+      <p>The link holds everything done so far. Whoever opens it sees the same run, message for message.</p>
     </div>
   </section>
 
@@ -298,6 +332,15 @@
     <a href="https://junaidshaikh.vercel.app">Portfolio</a>
   </nav>
 </footer>
+
+<dialog class="dialog" id="share-dialog" aria-labelledby="share-title">
+  <form method="dialog">
+    <h2 id="share-title">Copy this link</h2>
+    <p>The browser did not allow copying automatically.</p>
+    <input id="share-link" readonly aria-label="Link to this run">
+    <button class="button button-main">Done</button>
+  </form>
+</dialog>
 
 <div class="toast" id="toast" role="status" data-shown="false"></div>
 <div class="visually-hidden" id="announcer" aria-live="polite"></div>
