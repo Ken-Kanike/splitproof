@@ -108,3 +108,18 @@ func TestOldestSessionIsForgottenFirst(t *testing.T) {
 		t.Error("the restored copy drifted from the original")
 	}
 }
+
+// A new session has seen nothing, which it stores as sequence number zero. A
+// write with that number would look like a retry of a write that never was.
+func TestSequenceNumbersStartAtOne(t *testing.T) {
+	m := New()
+	id := m.Apply(1, Command{Op: OpOpenSession}.Encode()).Session
+	c := put("k", "v")
+	c.Session = id
+	if c.Validate() == nil {
+		t.Error("a write with sequence number zero is allowed")
+	}
+	if got := m.Apply(2, c.Encode()); got.Status == OK && m.Get("k") != Some("v") {
+		t.Error("a write was confirmed and not applied")
+	}
+}

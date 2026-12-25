@@ -64,7 +64,7 @@ type Command struct {
 
 	// Session and Seq identify a write so that a retry is applied only once.
 	// A client sends one write at a time and gives each a higher Seq than the
-	// last. Session zero means the write is not protected.
+	// last, starting at 1. Session zero means the write is not protected.
 	Session uint64
 	Seq     uint64
 }
@@ -78,6 +78,11 @@ func (c Command) Validate() error {
 		return nil
 	case c.Key == "":
 		return errors.New("key must not be empty")
+	case c.Session != 0 && c.Seq == 0:
+		// A new session has seen nothing, which it stores as zero. A write with
+		// that number would pass for a retry: it would be confirmed and never
+		// applied.
+		return errors.New("a write in a session must have a sequence number of at least 1")
 	case len(c.Key) > MaxKeyBytes:
 		return fmt.Errorf("key is longer than %d bytes", MaxKeyBytes)
 	case len(c.Value) > MaxValueBytes || len(c.Expect.Data) > MaxValueBytes:
