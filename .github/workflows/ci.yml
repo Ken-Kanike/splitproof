@@ -36,6 +36,31 @@ jobs:
       - name: Compare native Go with WebAssembly
         run: scripts/compare-wasm.sh 50
 
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: only-for-this-test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run them against three real servers, with SQLite
+        run: scripts/test-examples.sh
+      - name: And with PostgreSQL
+        env:
+          POSTGRES: host=127.0.0.1 user=postgres password=only-for-this-test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && . "$RUNNER_TEMP/venv/bin/activate"
+          pip install --quiet 'psycopg[binary]'
+          scripts/test-examples.sh
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15

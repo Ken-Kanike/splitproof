@@ -141,6 +141,7 @@ The nightly workflow keeps the timelines of failing seeds as artifacts.
 | `cmd/splitproof` end-to-end test | Starts three real processes, kills the leader with SIGKILL again and again while clients write, and checks every confirmed write afterwards |
 | `docker` job in CI | Builds the image, starts three containers, kills one and reads a value back |
 | `scripts/check_page.py` | Uses the live page like a visitor, at the size of a laptop and of a phone |
+| `scripts/test-examples.sh` | Runs the examples against three real servers and kills their leader. CI repeats it with PostgreSQL |
 
 ```console
 $ go test ./...
